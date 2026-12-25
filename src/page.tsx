@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { MockStudio } from "./MockStudioView";
 import { MockAnalytics } from "./MockAnalyticsView";
+import { StudyRecommendations } from "./StudyRecommendationsView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -479,6 +480,7 @@ export default function Desk() {
                 </section>
               </div>
             )}
+            <StudyRecommendations plan={plan} today={today} save={save} />
           </>
         )}
         {page === 2 && (

@@ -4,6 +4,7 @@ import { MockStudio } from "./MockStudioView";
 import { MockAnalytics } from "./MockAnalyticsView";
 import { StudyRecommendations } from "./StudyRecommendationsView";
 import { WeeklyAdaptiveView } from "./WeeklyAdaptiveView";
+import { WeeklyProgressReviewView } from "./WeeklyProgressReviewView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -483,7 +484,21 @@ export default function Desk() {
             )}
             <StudyRecommendations plan={plan} today={today} save={save} />
             {page === 1 && (
-              <WeeklyAdaptiveView plan={plan} today={today} save={save} />
+              <>
+                <WeeklyAdaptiveView plan={plan} today={today} save={save} />
+                <WeeklyProgressReviewView
+                  plan={plan}
+                  today={today}
+                  save={save}
+                  onStartRevision={(topic) => {
+                    if (topic) {
+                      setRevisionReq({ topic, nonce: Date.now() });
+                    }
+                    location.hash = "#mocks";
+                    go(4);
+                  }}
+                />
+              </>
             )}
           </>
         )}

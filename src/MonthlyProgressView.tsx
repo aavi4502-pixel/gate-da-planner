@@ -104,11 +104,12 @@ export function MonthlyProgressView({
           <small>First to latest in window</small>
         </div>
         <div className="stat-box">
-          <span>Syllabus Completion</span>
+          <span>Syllabus Completion (Cumulative)</span>
           <strong>
             {summary.syllabusPct}% ({summary.syllabusCompleted}/
             {summary.syllabusTotal})
           </strong>
+          <small>Overall progress (topic dates not stored)</small>
         </div>
         <div className="stat-box">
           <span>PYQ Attempts &amp; Accuracy</span>

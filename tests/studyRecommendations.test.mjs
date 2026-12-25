@@ -132,3 +132,9 @@ test("Handles rest days (0 available minutes) and final-sprint phase", () => {
   assert.equal(rec.availableMinutes, 0);
   assert.ok(rec.priorities.every((p) => p.minutes === 0));
 });
+
+test("Fresh initial plan on 2026-12-25 IST defaults to 2027-02-14 with 51 days remaining", () => {
+  assert.equal(initial.exam, "2027-02-14");
+  const rec = generateNextDayRecommendations(initial, "2026-12-25");
+  assert.equal(rec.daysRemaining, 51);
+});

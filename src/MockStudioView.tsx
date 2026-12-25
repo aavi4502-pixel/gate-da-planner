@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -63,6 +63,7 @@ export function MockStudio({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [result, setResult] = useState<MockAttemptRecord | null>(null);
+  const submittedRef = useRef(false);
 
   useEffect(() => {
     if (externalRevision) {
@@ -107,10 +108,13 @@ export function MockStudio({
     setCurrentIndex(0);
     setRemainingSeconds(effectiveDuration * 60);
     setResult(null);
+    submittedRef.current = false;
     setStage("active");
   }
 
   function finalizeAttempt(autoSubmitted: boolean, overrideRemaining?: number) {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
     const rem = overrideRemaining ?? remainingSeconds;
     const spent = Math.max(0, durationMinutes * 60 - rem);
     const title =
@@ -132,17 +136,20 @@ export function MockStudio({
     });
 
     const nextAttempts = [...attempts, evaluated];
-    const nextMocks = [
-      ...plan.mocks,
-      {
-        id: evaluated.id,
-        date: today,
-        completedAt: evaluated.completedAt,
-        name: evaluated.title.slice(0, 100),
-        score: evaluated.projectedScore,
-        notes: `Projected ${evaluated.projectedScore}/100 | Raw ${evaluated.rawMarks}/${evaluated.maxMarks} | Weakest: ${evaluated.weakestTopic ?? "None"}`,
-      },
-    ];
+    const nextMocks =
+      evaluated.mode === "full-blueprint"
+        ? [
+            ...plan.mocks,
+            {
+              id: evaluated.id,
+              date: today,
+              completedAt: evaluated.completedAt,
+              name: evaluated.title.slice(0, 100),
+              score: evaluated.projectedScore,
+              notes: `Projected ${evaluated.projectedScore}/100 | Raw ${evaluated.rawMarks}/${evaluated.maxMarks} | Weakest: ${evaluated.weakestTopic ?? "None"}`,
+            },
+          ]
+        : plan.mocks;
 
     save({
       ...plan,
@@ -538,8 +545,15 @@ export function MockStudio({
           </h3>
           <div className="result-stats">
             <div className="stat-box">
-              <span>Projected Score</span>
+              <span>
+                {result.mode === "full-blueprint"
+                  ? "Projected Score"
+                  : "Practice Score (%)"}
+              </span>
               <strong>{result.projectedScore} / 100</strong>
+              {result.mode !== "full-blueprint" && (
+                <small>Does not count toward full-length mock goal</small>
+              )}
             </div>
             <div className="stat-box">
               <span>Raw Marks</span>
@@ -611,13 +625,15 @@ export function MockStudio({
                 <Sparkles size={15} /> Practice {result.weakestTopic}
               </button>
             )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => onPrefillMock(result)}
-            >
-              Open in Mock Tracker
-            </button>
+            {result.mode === "full-blueprint" && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onPrefillMock(result)}
+              >
+                Open in Mock Tracker
+              </button>
+            )}
             <button
               type="button"
               className="btn primary"

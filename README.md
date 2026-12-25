@@ -93,3 +93,7 @@ npm test
 npm run build
 npm run verify
 ```
+
+### Exam Date & Official Schedule
+- **Default Exam Date:** `2027-02-14` (Sunday, 14 February 2027 — tentative IIT Madras GATE 2027 schedule: DA1 9:30 am–12:30 pm IST, DA2 2:30–5:30 pm IST).
+- **Official Timetable:** https://gate2027.iitm.ac.in/examination_schedule

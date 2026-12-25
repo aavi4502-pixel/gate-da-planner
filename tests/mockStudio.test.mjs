@@ -7,6 +7,7 @@ import {
   selectQuestions,
   tickTimer,
 } from "../src/mockStudio.ts";
+import { computeAnalyticsSummary } from "../src/mockAnalytics.ts";
 import { QUESTION_BANK } from "../src/mockQuestions.ts";
 import { initial } from "../src/planner.ts";
 import { parseBackup, serialize } from "../src/backup.ts";
@@ -74,10 +75,7 @@ test("Section-wise DA & GA scores, projected score, and weakest topic detection"
   assert.equal(attempt.gaMarks, gaQ.marks);
   assert.ok(attempt.daMarks < 0);
   assert.equal(attempt.weakestTopic, daQ.topic);
-  assert.equal(
-    attempt.projectedScore,
-    Math.round(((attempt.rawMarks / attempt.maxMarks) * 100) * 100) / 100,
-  );
+  assert.equal(attempt.projectedScore, 11.11);
 });
 
 test("Timer warns under 1 minute and auto-submits at zero", () => {
@@ -205,4 +203,48 @@ test("Partial MSQ gets 0 marks and revision mode prioritizes weakest topic witho
   assert.equal(rev.length, 5);
   assert.equal(rev[0].topic, msq.topic);
   assert.equal(new Set(rev.map((q) => q.id)).size, 5);
+});
+
+test("NAT accepts equivalent numeric representations like 34.0 for 34", () => {
+  const nat = QUESTION_BANK.find((q) => q.id === "la-1"); // correctNumber: 34
+  assert.ok(nat);
+  assert.equal(scoreQuestion(nat, { type: "NAT", value: "34.0" }).marks, nat.marks);
+  assert.equal(scoreQuestion(nat, { type: "NAT", value: " 34.00 " }).marks, nat.marks);
+});
+
+test("Exact penalty summation: +1, +1, -2/3 on 7-mark test yields 4/3 (19.05%)", () => {
+  const qWrong2M = QUESTION_BANK.find((q) => q.id === "ps-1"); // 2M MCQ
+  const qNat1 = QUESTION_BANK.find((q) => q.id === "ps-2"); // 1M NAT
+  const qMsq2 = QUESTION_BANK.find((q) => q.id === "ps-3"); // 2M MSQ
+  const qNat2 = QUESTION_BANK.find((q) => q.id === "ps-4"); // 1M NAT
+  const qNat3 = QUESTION_BANK.find((q) => q.id === "la-1"); // 1M NAT
+  assert.ok(qWrong2M && qNat1 && qMsq2 && qNat2 && qNat3);
+
+  const wrongOpt = (qWrong2M.correctOption + 1) % qWrong2M.options.length;
+  const attempt = evaluateMockAttempt(
+    [qWrong2M, qNat1, qMsq2, qNat2, qNat3],
+    {
+      [qWrong2M.id]: { type: "MCQ", option: wrongOpt },
+      [qNat1.id]: { type: "NAT", value: "3.50" },
+      [qMsq2.id]: { type: "MSQ", options: [qMsq2.correctOptions[0]] },
+      [qNat2.id]: { type: "NAT", value: "2.1" },
+    },
+    {
+      id: "exact-7m",
+      date: "2026-12-25",
+      title: "7-Mark Precision Test",
+      mode: "custom",
+      subjectFilter: "Mixed",
+      difficulty: "adaptive",
+      durationMinutes: 15,
+      timeSpentSeconds: 120,
+      autoSubmitted: false,
+    },
+  );
+
+  assert.equal(attempt.maxMarks, 7);
+  assert.equal(attempt.rawMarks, 1.33);
+  assert.equal(attempt.projectedScore, 19.05);
+  const analytics = computeAnalyticsSummary([attempt]);
+  assert.equal(analytics.latestScore, 19.05);
 });

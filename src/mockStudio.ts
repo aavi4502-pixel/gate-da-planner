@@ -82,6 +82,7 @@ export interface MockAttemptRecord {
 
 export interface QuestionScoreResult {
   marks: number;
+  exactMarks: number;
   isCorrect: boolean;
   isAttempted: boolean;
 }
@@ -102,15 +103,22 @@ export function scoreQuestion(
   answer: UserAnswer | undefined,
 ): QuestionScoreResult {
   if (!isAnswered(answer)) {
-    return { marks: 0, isCorrect: false, isAttempted: false };
+    return { marks: 0, exactMarks: 0, isCorrect: false, isAttempted: false };
   }
 
   if (q.type === "MCQ" && answer?.type === "MCQ") {
     if (answer.option === q.correctOption) {
-      return { marks: q.marks, isCorrect: true, isAttempted: true };
+      return {
+        marks: q.marks,
+        exactMarks: q.marks,
+        isCorrect: true,
+        isAttempted: true,
+      };
     }
+    const exact = -(q.marks / 3);
     return {
-      marks: round2(-(q.marks / 3)),
+      marks: round2(exact),
+      exactMarks: exact,
       isCorrect: false,
       isAttempted: true,
     };
@@ -122,8 +130,10 @@ export function scoreQuestion(
     const exact =
       expected.length === actual.length &&
       expected.every((v, i) => v === actual[i]);
+    const pts = exact ? q.marks : 0;
     return {
-      marks: exact ? q.marks : 0,
+      marks: pts,
+      exactMarks: pts,
       isCorrect: exact,
       isAttempted: true,
     };
@@ -132,18 +142,20 @@ export function scoreQuestion(
   if (q.type === "NAT" && answer?.type === "NAT") {
     const parsed = Number(answer.value.trim());
     if (!Number.isFinite(parsed) || q.correctNumber === undefined) {
-      return { marks: 0, isCorrect: false, isAttempted: true };
+      return { marks: 0, exactMarks: 0, isCorrect: false, isAttempted: true };
     }
     const tol = q.tolerance ?? 0.01;
     const isCorrect = Math.abs(parsed - q.correctNumber) <= tol;
+    const pts = isCorrect ? q.marks : 0;
     return {
-      marks: isCorrect ? q.marks : 0,
+      marks: pts,
+      exactMarks: pts,
       isCorrect,
       isAttempted: true,
     };
   }
 
-  return { marks: 0, isCorrect: false, isAttempted: false };
+  return { marks: 0, exactMarks: 0, isCorrect: false, isAttempted: false };
 }
 
 export function evaluateMockAttempt(
@@ -187,16 +199,16 @@ export function evaluateMockAttempt(
 
   for (const q of questions) {
     const res = scoreQuestion(q, answers[q.id]);
-    rawMarks += res.marks;
+    rawMarks += res.exactMarks;
     maxMarks += q.marks;
     if (res.isAttempted) attemptedCount++;
     if (res.isCorrect) correctCount++;
 
     if (q.subject === "General Aptitude") {
-      gaMarks += res.marks;
+      gaMarks += res.exactMarks;
       gaMaxMarks += q.marks;
     } else {
-      daMarks += res.marks;
+      daMarks += res.exactMarks;
       daMaxMarks += q.marks;
     }
 
@@ -211,18 +223,19 @@ export function evaluateMockAttempt(
     };
     existing.total += 1;
     existing.maxMarks += q.marks;
-    existing.marks += res.marks;
+    existing.marks += res.exactMarks;
     if (res.isAttempted) existing.attempted += 1;
     if (res.isCorrect) existing.correct += 1;
     topicMap.set(q.topic, existing);
   }
 
+  const exactRawMarks = rawMarks;
   rawMarks = round2(rawMarks);
   daMarks = round2(daMarks);
   gaMarks = round2(gaMarks);
 
   const projectedScore =
-    maxMarks > 0 ? round2((rawMarks / maxMarks) * 100) : 0;
+    maxMarks > 0 ? round2((exactRawMarks / maxMarks) * 100) : 0;
 
   const topicBreakdown: TopicBreakdownItem[] = Array.from(topicMap.values())
     .map((t) => ({

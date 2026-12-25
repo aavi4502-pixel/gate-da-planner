@@ -140,3 +140,40 @@ test("Computes monthly score growth, average/best, syllabus %, PYQs, study hours
   assert.equal(cal.startDate, "2026-12-01");
   assert.equal(cal.endDate, "2026-12-25");
 });
+
+test("Month-boundary isolation separates prev-30d and last-30d PYQs and mocks", () => {
+  const plan = {
+    ...initial,
+    pyqs: [
+      {
+        id: "p-old",
+        date: "2026-11-10",
+        name: "Nov PYQ",
+        subject: "Linear Algebra",
+        year: 2024,
+        attempted: 10,
+        correct: 8,
+        total: 10,
+        score: 8,
+        notes: "",
+      },
+      {
+        id: "p-new",
+        date: "2026-12-10",
+        name: "Dec PYQ",
+        subject: "Linear Algebra",
+        year: 2025,
+        attempted: 10,
+        correct: 4,
+        total: 10,
+        score: 4,
+        notes: "",
+      },
+    ],
+  };
+
+  const cur = computeMonthlyProgress(plan, "2026-12-25", "last-30d");
+  const prev = computeMonthlyProgress(plan, "2026-12-25", "prev-30d");
+  assert.equal(cur.pyqAccuracy, 40);
+  assert.equal(prev.pyqAccuracy, 80);
+});

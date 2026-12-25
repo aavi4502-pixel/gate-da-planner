@@ -64,21 +64,18 @@ export function MockStudio({
 
   useEffect(() => {
     if (stage !== "active" && stage !== "review") return;
+    if (remainingSeconds <= 0) {
+      finalizeAttempt(true, 0);
+      return;
+    }
     const timer = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        const next = tickTimer(prev);
-        if (next.shouldAutoSubmit) {
-          window.clearInterval(timer);
-          finalizeAttempt(true, 0);
-        }
-        return next.remainingSeconds;
-      });
+      setRemainingSeconds((prev) => tickTimer(prev).remainingSeconds);
     }, 1000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, questions, answers]);
+  }, [stage, remainingSeconds]);
 
-  function startMock(chosenMode: MockMode) {
+  function startMock(chosenMode: MockMode, topicOverride?: string | null) {
     const isFull = chosenMode === "full-blueprint";
     const effectiveDuration = isFull
       ? FULL_MOCK_BLUEPRINT.durationMinutes
@@ -88,7 +85,7 @@ export function MockStudio({
       difficulty,
       count: isFull ? FULL_MOCK_BLUEPRINT.totalQuestions : questionCount,
       mode: chosenMode,
-      weakestTopic: latestWeakest,
+      weakestTopic: topicOverride ?? latestWeakest,
       blueprint: FULL_MOCK_BLUEPRINT,
     });
     if (isFull) {
@@ -129,7 +126,7 @@ export function MockStudio({
     const nextMocks = [
       ...plan.mocks,
       {
-        id: uid(),
+        id: evaluated.id,
         date: today,
         name: evaluated.title.slice(0, 100),
         score: evaluated.projectedScore,
@@ -595,6 +592,15 @@ export function MockStudio({
           </div>
 
           <div className="studio-actions">
+            {result.weakestTopic && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => startMock("revision", result.weakestTopic)}
+              >
+                <Sparkles size={15} /> Practice {result.weakestTopic}
+              </button>
+            )}
             <button
               type="button"
               className="btn"

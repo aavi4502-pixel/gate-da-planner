@@ -181,3 +181,28 @@ test("Full 65-question blueprint: no duplicates, exact DA/GA distribution, 180-m
   );
   assert.equal(restored.mockStudioAttempts?.[0].projectedScore, 100);
 });
+
+test("Partial MSQ gets 0 marks and revision mode prioritizes weakest topic without duplicates", () => {
+  const msq = QUESTION_BANK.find(
+    (q) => q.type === "MSQ" && (q.correctOptions?.length ?? 0) >= 2,
+  );
+  assert.ok(msq);
+  const partial = scoreQuestion(msq, {
+    type: "MSQ",
+    options: [msq.correctOptions[0]],
+  });
+  assert.equal(partial.marks, 0);
+  assert.equal(partial.isCorrect, false);
+  assert.equal(partial.isAttempted, true);
+
+  const rev = selectQuestions({
+    subject: "Mixed",
+    difficulty: "adaptive",
+    count: 5,
+    mode: "revision",
+    weakestTopic: msq.topic,
+  });
+  assert.equal(rev.length, 5);
+  assert.equal(rev[0].topic, msq.topic);
+  assert.equal(new Set(rev.map((q) => q.id)).size, 5);
+});

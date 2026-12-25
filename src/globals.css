@@ -2238,6 +2238,12 @@ hr {
   border-radius: 0.5rem;
   cursor: pointer;
 }
+.q-option input[type="radio"],
+.q-option input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+}
 .palette-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

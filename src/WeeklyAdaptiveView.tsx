@@ -36,7 +36,7 @@ export function WeeklyAdaptiveView({
           <p className="muted">
             {weekly.activeDaysCount} active days · {weekly.restDaysCount} rest{" "}
             {weekly.restDaysCount === 1 ? "day" : "days"} ·{" "}
-            {Math.round(weekly.totalMinutes / 60)}h {weekly.totalMinutes % 60}m
+            {Math.floor(weekly.totalMinutes / 60)}h {weekly.totalMinutes % 60}m
             total
             {weekly.focusAreas.length > 0
               ? ` · Focus: ${weekly.focusAreas.join(", ")}`

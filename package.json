@@ -1,0 +1,28 @@
+{
+  "name":"gate-da-planner",
+  "version":"1.0.0",
+  "private":true,
+  "description":"An offline study planner for GATE Data Science and Artificial Intelligence",
+  "type":"module",
+  "engines":{"node":">=22.18.0"},
+  "scripts":{
+    "build":"node scripts/build.mjs",
+    "test":"node --test tests/*.test.mjs",
+    "check":"tsc --noEmit",
+    "format":"prettier --write src tests scripts README.md",
+    "verify":"npm run check && npm test && npm run build"
+  },
+  "dependencies":{
+    "lucide-react":"1.31.0",
+    "react":"19.2.6",
+    "react-dom":"19.2.6",
+    "zod":"3.25.76"
+  },
+  "devDependencies":{
+    "typescript":"5.9.3",
+    "@types/react":"19.2.14",
+    "@types/react-dom":"19.2.3",
+    "esbuild":"0.27.3",
+    "prettier":"3.6.2"
+  }
+}

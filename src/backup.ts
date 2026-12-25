@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { groups, findTopic } from "./syllabus.ts";
+import { type Plan, total } from "./planner.ts";
+
+const id = z.string().regex(/^[A-Za-z0-9-]{1,80}$/);
+const date = z.string().date();
+const topic = z.string().refine((value) => !!findTopic(value));
+const slot = z
+  .object({
+    id,
+    category: z.number().int().min(0).max(5),
+    title: z.string().min(1).max(300),
+    minutes: z.number().int().positive().max(1440),
+    links: z.array(topic).max(3),
+    checked: z.boolean().optional(),
+  })
+  .strict();
+const entry = z
+  .object({
+    id,
+    date,
+    name: z.string().min(1).max(100),
+    score: z.number().finite().min(-33.34).max(100),
+    notes: z.string().max(400),
+  })
+  .strict();
+const pyq = entry
+  .extend({
+    subject: z.string().refine((s) => ["Mixed", ...groups].includes(s)),
+    year: z.number().int().min(2024).max(2026),
+    attempted: z.number().int().min(1).max(65),
+    correct: z.number().int().min(0).max(65),
+    total: z.number().int().min(1).max(100),
+  })
+  .refine((r) => r.correct <= r.attempted && Math.abs(r.score) <= r.total);
+const hours = z.number().int().min(30).max(960).multipleOf(30);
+const goal = z.number().int().min(1).max(100);
+const unique = (items: { id: string }[]) =>
+  new Set(items.map((x) => x.id)).size === items.length;
+const schema = z
+  .object({
+    format: z.literal("gate-da-planner"),
+    version: z.literal(1),
+    plan: z
+      .object({
+        name: z.string().max(26),
+        focus: z.number().int().min(-1).max(7),
+        activeDays: z
+          .array(z.number().int().min(0).max(6))
+          .min(1)
+          .max(7)
+          .refine((a) => a.length === new Set(a).size),
+        minutes: hours,
+        weekend: hours.nullable(),
+        goal,
+        stretch: goal,
+        exam: date.refine((d) => d.startsWith("2027-")),
+        start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        buffer: z.number().int().min(0).max(30),
+        questionGoal: z.number().int().min(0).max(9999),
+        mockGoal: z.number().int().min(0).max(100),
+        done: z.record(topic, z.boolean()),
+        sessions: z.record(
+          date,
+          z
+            .array(slot)
+            .max(12)
+            .refine((r) => total(r) <= 1440 && unique(r)),
+        ),
+        mocks: z.array(entry).refine(unique),
+        pyqs: z.array(pyq).refine(unique),
+      })
+      .strict()
+      .refine((p) => p.goal < p.stretch),
+  })
+  .strict();
+export function serialize(plan: Plan) {
+  return JSON.stringify({ format: "gate-da-planner", version: 1, plan });
+}
+export function parseBackup(text: string): Plan {
+  if (text.length > 4000000) throw new Error("Backup exceeds 4 MB.");
+  return schema.parse(JSON.parse(text)).plan;
+}

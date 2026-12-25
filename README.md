@@ -1,0 +1,68 @@
+# GATE DA Planner · 2027
+
+A free, unofficial study planner for GATE Data Science and Artificial Intelligence. Pick your study days, set a target and see what to work on today. The planner runs entirely in your browser.
+
+**Start here** — Download [index.html](./index.html) using GitHub’s **Download raw file** button and open the saved file in a modern browser. You can also choose **Code → Download ZIP**, extract the folder and open `index.html`. The app, icons and font are bundled in that single file. Only links to external resources need internet access.
+
+## Try a realistic week
+
+1. Open **Adjust plan**. Set daily hours to 2, weekend hours to 4, and deselect Sunday. That gives you 14 hours across six days. Choose a focus subject, a start time and your own marks target.
+2. Open **Study plan**. Check Saturday for longer study blocks. A full mock needs 180 minutes, so the planner skips two-hour weekdays when scheduling one.
+3. If an assignment takes over Friday, choose **Edit schedule → Take this day off**. The week now has 12 hours. Completed sessions stay recorded, and unfinished syllabus topics return to the queue. Unlinked custom tasks on that date are removed.
+4. Use **Syllabus** to mark topics you already know. Each of the 70 study units includes a short exercise. Checking a linked session also completes its topics.
+5. In **PYQ practice**, choose a year and subject, then log attempts, correct answers, marks after penalties and notes. Use **Mock tests** for full scores out of 100. Logging marks and completing a study block are separate actions.
+
+## How the planner adapts
+
+| Common problem                       | What the app does                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| A full timetable is overwhelming     | A day under 90 minutes gets one lesson and one practice block.                                                                         |
+| A weak subject needs attention       | Pick a subject to bring its high-priority units forward and give its section more time. The default focus is maths foundations.        |
+| Small practice sets distort averages | Accuracy uses total correct answers divided by total attempts. Mixed sets count toward the overall result only.                        |
+| Scores are hard to act on            | The planner suggests a subject to revisit when accuracy is below 75% after at least five attempts. You decide whether to switch focus. |
+| The exam is approaching              | Remaining hours, new topics, practice targets and mocks reflect available days and completed work. Warnings flag an overloaded plan.   |
+| A device change could erase progress | Export a JSON backup and restore it in another browser. The app validates it before asking you to replace your plan.                   |
+
+**Planning assumptions.** The default example uses 4½ hours a day, a 50–60+ mark target, six mocks, 195 attempts and seven revision days. Change these in **Adjust plan**. Repeated questions count as attempts. No score or rank is predicted. Time budgets exclude 10-minute breaks. Dates follow Indian Standard Time and exclude exam day. Explicitly edited future dates override the weekly pattern. The schedule starts with high-priority units, then covers the rest. Priority labels and review thresholds are study suggestions.
+
+## Privacy and backups
+
+- There is no account, analytics service or remote database. Browser storage belongs to the browser profile and file location. People sharing that profile may see the same data.
+- Use **Backup & restore → Download backup** regularly, especially before clearing site data, moving the file, using private browsing or installing a new version. Some browsers restrict storage for local files. Watch for the storage warning.
+- The backup contains your scores and notes in plain text. Keep it private. Sharing a fresh copy of the HTML file does not share the stored progress.
+- To transfer your plan, open the planner on the other device, choose **Import a backup**, check the summary, then select **Replace plan**. This replaces the existing plan instead of merging records.
+
+## Official resources
+
+The 2027 DA paper and General Aptitude are organized into study units for practice. Check the original PDFs for exact wording and verify your session on your admit card.
+
+- [DA syllabus](https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/DA_GATE2027_Syllabus.pdf) and [General Aptitude](https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf)
+- [IIT Madras paper schedule](https://gate2027.iitm.ac.in/examination_schedule) and [important dates](https://gate2027.iitm.ac.in/important_dates)
+- [Previous papers and answer keys](https://gate2027.iitm.ac.in/download) and [official mock links](https://gate2027.iitm.ac.in/mock_test_links)
+
+The schedule checked on 25 December 2026 lists both DA sessions on **14 February 2027**, tentatively. The offline app cannot receive date changes automatically. If the official date changes, update **Planning date**. This project has no affiliation with the GATE organizing institute.
+
+## Build and contribute
+
+Use Node.js 22.18+ or 24 and npm. The checked-in HTML is generated from the TypeScript source.
+
+```sh
+npm ci
+npm run verify
+```
+
+This checks types, runs the test suite, and rebuilds both `index.html` and `dist/index.html`. Open the generated file directly. No API key, server or deployment is required.
+
+| File                                 | Purpose                                                             |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `src/planner.ts`                     | Time allocation, mock dates, topic selection and score calculations |
+| `src/syllabus.ts`                    | Study units, priority suggestions and official sources              |
+| `src/storage.ts` and `src/backup.ts` | Browser storage, tab conflicts and backup validation                |
+| `src/page.tsx` and `src/dialogs.tsx` | Dashboard, charts and editing controls                              |
+| `tests/`                             | Calendar, workload, scoring and backup cases                        |
+
+Contributions are welcome. Explain the student problem, add a small reproducible test and rebuild the HTML. Use fictional examples in bug reports. Please keep personal backups and screenshots containing private information out of commits.
+
+## License
+
+The original project code and artwork use the [MIT license](LICENSE). Geist is covered by its [SIL Open Font License](assets/geist-license.txt). The generated HTML contains license notices for the bundled font, React, React DOM, Scheduler, Lucide and Zod. Linked exam materials remain with their respective owners.

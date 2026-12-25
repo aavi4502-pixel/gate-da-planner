@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.sites-runtime/
+outputs/
+.openai/
+*.log
+.env*
+*.tsbuildinfo
+.DS_Store
+gate-da-backup*.json
+*.zip
+*.bundle
+*.local

@@ -28,6 +28,7 @@ export type Slot = {
 export type Entry = {
   id: string;
   date: string;
+  completedAt?: string;
   name: string;
   score: number;
   notes: string;
@@ -76,6 +77,20 @@ export const initial: Plan = {
   mocks: [],
   mockStudioAttempts: [],
 };
+export function latestMockEntry(mocks: Entry[]): Entry | undefined {
+  if (mocks.length === 0) return undefined;
+  let best = mocks[0];
+  let bestKey = best.completedAt ?? `${best.date}T00:00:00.000Z`;
+  for (let i = 1; i < mocks.length; i++) {
+    const cur = mocks[i];
+    const curKey = cur.completedAt ?? `${cur.date}T00:00:00.000Z`;
+    if (curKey >= bestKey) {
+      best = cur;
+      bestKey = curKey;
+    }
+  }
+  return best;
+}
 export function todayIST(now = Date.now()) {
   return new Date(now + 19800000).toISOString().slice(0, 10);
 }

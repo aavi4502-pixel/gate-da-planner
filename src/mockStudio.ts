@@ -56,6 +56,7 @@ export interface TopicBreakdownItem {
 export interface MockAttemptRecord {
   id: string;
   date: string;
+  completedAt?: string;
   title: string;
   mode: MockMode;
   subjectFilter: string;
@@ -63,6 +64,7 @@ export interface MockAttemptRecord {
   durationMinutes: number;
   timeSpentSeconds: number;
   autoSubmitted: boolean;
+  completionStatus?: "completed" | "auto-submitted";
   totalQuestions: number;
   attemptedCount: number;
   correctCount: number;
@@ -150,6 +152,7 @@ export function evaluateMockAttempt(
   meta: {
     id: string;
     date: string;
+    completedAt?: string;
     title: string;
     mode: MockMode;
     subjectFilter: string;
@@ -157,6 +160,7 @@ export function evaluateMockAttempt(
     durationMinutes: number;
     timeSpentSeconds: number;
     autoSubmitted: boolean;
+    completionStatus?: "completed" | "auto-submitted";
   },
 ): MockAttemptRecord {
   let rawMarks = 0;
@@ -235,6 +239,10 @@ export function evaluateMockAttempt(
 
   return {
     ...meta,
+    completedAt: meta.completedAt ?? new Date().toISOString(),
+    completionStatus:
+      meta.completionStatus ??
+      (meta.autoSubmitted ? "auto-submitted" : "completed"),
     totalQuestions: questions.length,
     attemptedCount,
     correctCount,

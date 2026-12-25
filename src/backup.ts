@@ -19,6 +19,7 @@ const entry = z
   .object({
     id,
     date,
+    completedAt: z.string().datetime().optional(),
     name: z.string().min(1).max(100),
     score: z.number().finite().min(-33.34).max(100),
     notes: z.string().max(400),
@@ -49,6 +50,7 @@ const mockStudioAttempt = z
   .object({
     id,
     date,
+    completedAt: z.string().datetime().optional(),
     title: z.string().min(1).max(120),
     mode: z.enum(["custom", "full-blueprint", "revision"]),
     subjectFilter: z.string().min(1).max(120),
@@ -56,6 +58,7 @@ const mockStudioAttempt = z
     durationMinutes: z.number().int().min(1).max(300),
     timeSpentSeconds: z.number().int().min(0).max(18000),
     autoSubmitted: z.boolean(),
+    completionStatus: z.enum(["completed", "auto-submitted"]).optional(),
     totalQuestions: z.number().int().min(1).max(200),
     attemptedCount: z.number().int().min(0).max(200),
     correctCount: z.number().int().min(0).max(200),

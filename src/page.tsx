@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
 import { MockStudio } from "./MockStudioView";
+import { MockAnalytics } from "./MockAnalyticsView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -63,6 +64,7 @@ import {
   duration,
   hours,
   todayIST,
+  latestMockEntry,
   add,
   total,
   build,
@@ -134,6 +136,10 @@ export default function Desk() {
   const [chosen, pick] = useState("");
   const [expanded, expand] = useState<number | null>(null);
   const [modal, open] = useState<Modal | null>(null);
+  const [revisionReq, setRevisionReq] = useState<{
+    topic: string;
+    nonce: number;
+  } | null>(null);
   useEffect(() => {
     const route = () => {
       go(Math.max(0, anchors.indexOf(location.hash.slice(1))));
@@ -479,24 +485,34 @@ export default function Desk() {
           <Syllabus {...props} expanded={expanded} expand={expand} />
         )}
         {page === 4 && (
-          <MockStudio
-            plan={plan}
-            today={today}
-            save={save}
-            onPrefillMock={(attempt) =>
-              open({
-                kind: "log",
-                mock: true,
-                entry: {
-                  id: attempt.id,
-                  date: attempt.date,
-                  name: attempt.title.slice(0, 100),
-                  score: attempt.projectedScore,
-                  notes: `Projected ${attempt.projectedScore}/100 | Raw ${attempt.rawMarks}/${attempt.maxMarks}`,
-                },
-              })
-            }
-          />
+          <>
+            <MockStudio
+              plan={plan}
+              today={today}
+              save={save}
+              externalRevision={revisionReq}
+              onPrefillMock={(attempt) =>
+                open({
+                  kind: "log",
+                  mock: true,
+                  entry: {
+                    id: attempt.id,
+                    date: attempt.date,
+                    name: attempt.title.slice(0, 100),
+                    score: attempt.projectedScore,
+                    notes: `Projected ${attempt.projectedScore}/100 | Raw ${attempt.rawMarks}/${attempt.maxMarks}`,
+                  },
+                })
+              }
+            />
+            <MockAnalytics
+              plan={plan}
+              today={today}
+              onGenerateRevision={(topic) =>
+                setRevisionReq({ topic, nonce: Date.now() })
+              }
+            />
+          </>
         )}
         {page > 2 && <Scores {...props} mock={page === 4} />}
         <footer>
@@ -1228,7 +1244,7 @@ function Scores({ mock, plan, open, save }: Common & { mock: boolean }) {
   const metrics = mock
     ? [
         ["Tests logged", rows.length],
-        ["Latest score", rows[0]?.score ?? "—"],
+        ["Latest score", latestMockEntry(plan.mocks)?.score ?? "—"],
         ["Average marks", avg],
         [
           "Best score",

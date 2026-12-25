@@ -38,11 +38,13 @@ export function MockStudio({
   today,
   save,
   onPrefillMock,
+  externalRevision,
 }: {
   plan: Plan;
   today: string;
   save: (next: Plan) => void;
   onPrefillMock: (attempt: MockAttemptRecord) => void;
+  externalRevision?: { topic: string; nonce: number } | null;
 }) {
   const attempts = plan.mockStudioAttempts ?? [];
   const latestWeakest =
@@ -61,6 +63,13 @@ export function MockStudio({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [result, setResult] = useState<MockAttemptRecord | null>(null);
+
+  useEffect(() => {
+    if (externalRevision) {
+      startMock("revision", externalRevision.topic);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalRevision?.nonce]);
 
   useEffect(() => {
     if (stage !== "active" && stage !== "review") return;
@@ -128,6 +137,7 @@ export function MockStudio({
       {
         id: evaluated.id,
         date: today,
+        completedAt: evaluated.completedAt,
         name: evaluated.title.slice(0, 100),
         score: evaluated.projectedScore,
         notes: `Projected ${evaluated.projectedScore}/100 | Raw ${evaluated.rawMarks}/${evaluated.maxMarks} | Weakest: ${evaluated.weakestTopic ?? "None"}`,

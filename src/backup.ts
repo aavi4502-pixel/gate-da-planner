@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { groups, findTopic } from "./syllabus.ts";
 import { type Plan, total } from "./planner.ts";
+import { MOCK_SUBJECTS } from "./questionTypes.ts";
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,80}$/);
 const date = z.string().date();
@@ -37,7 +38,7 @@ const pyq = entry
 const topicBreakdownItem = z
   .object({
     topic: z.string().min(1).max(120),
-    subject: z.string().min(1).max(120),
+    subject: z.enum(MOCK_SUBJECTS),
     attempted: z.number().int().min(0).max(500),
     correct: z.number().int().min(0).max(500),
     total: z.number().int().min(1).max(500),
@@ -84,6 +85,37 @@ const mockStudioAttempt = z
     topicBreakdown: z.array(topicBreakdownItem).max(100),
   })
   .strict();
+const generatedDraft = z
+  .object({
+    id,
+    createdAt: z.string().datetime(),
+    subject: z.enum(MOCK_SUBJECTS),
+    topic: z.string().min(1).max(120),
+    type: z.enum(["MCQ", "MSQ", "NAT"]),
+    difficulty: z.enum(["easy", "medium", "hard"]),
+    marks: z.union([z.literal(1), z.literal(2)]),
+    prompt: z.string().min(1).max(1000),
+    options: z.array(z.string().min(1).max(300)).length(4).optional(),
+    correctOption: z.number().int().min(0).max(3).optional(),
+    correctOptions: z.array(z.number().int().min(0).max(3)).min(1).max(4).optional(),
+    correctNumber: z.number().finite().optional(),
+    tolerance: z.number().finite().min(0).max(1).optional(),
+    explanation: z.string().min(1).max(1500),
+    sourceNoteIds: z.array(z.string().min(1).max(80)).min(1).max(10),
+    modelId: z.string().min(1).max(80),
+    status: z.enum(["ai-draft", "approved"]),
+    studentAnswer: z.string().max(300).optional(),
+    isCorrect: z.boolean().optional(),
+    feedback: z.enum(["useful", "error"]).optional(),
+  })
+  .strict();
+const tutorReviewRecord = z
+  .object({
+    status: z.enum(["draft", "reviewed"]),
+    reviewer: z.string().min(1).max(80),
+    reviewedAt: z.string().date(),
+  })
+  .strict();
 const hours = z.number().int().min(30).max(960).multipleOf(30);
 const goal = z.number().int().min(1).max(100);
 const unique = (items: { id: string }[]) =>
@@ -121,6 +153,8 @@ const schema = z
         mocks: z.array(entry).refine(unique),
         pyqs: z.array(pyq).refine(unique),
         mockStudioAttempts: z.array(mockStudioAttempt).refine(unique).optional(),
+        generatedQuestions: z.array(generatedDraft).refine(unique).optional(),
+        tutorReviews: z.record(z.string().min(1).max(80), tutorReviewRecord).optional(),
       })
       .strict()
       .refine((p) => p.goal < p.stretch),

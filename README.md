@@ -101,3 +101,9 @@ npm run verify
 ### Question Bank & Paper Counts
 - **3 Independent Full Papers (Papers A, B, C):** `195` distinct original questions (`65` per paper: `10` GA / `15` marks + `55` DA / `85` marks = `100` marks, `180` minutes).
 - **Separate Maths & Drill Bank (`DRILL_BANK`):** `23` isolated practice/revision questions (covering Probability, Statistics, Linear Algebra, Calculus, Optimization, and core DA subjects) so routine drills never reveal unseen full-paper questions.
+
+### Full Release Feature Summary & Limitations
+- **Planning & Analytics:** Daily study schedule, 7-day Weekly Adaptive Planner, Weekly Progress Review (with recovery plans & JSON export), Monthly Progress Dashboard (30-day & calendar-month consistency, score growth, phase progress), and longitudinal Mock Analytics (`First attempt`, `Retake`, `Practice`, `Legacy / Unassigned`).
+- **Offline Tutor:** 23 reviewed drill notes covering 100% of `DRILL_BANK` across all 9 GATE DA areas with deterministic `"Worked solution"` explanations, first-step hints for unanswered items, and zero external API dependency.
+- **Experimental AI Question Generator:** Disabled by default; requires a separate server-side endpoint (`scripts/ai-question-server.mjs`) with server-only environment variables. Generated items remain `"AI draft"` and never affect official mock scores.
+- **Limitations:** Papers A, B, and C (`195` questions) are in-repo practice material verified structurally and mathematically in-repo, but independent external subject-matter sign-off is still pending.

@@ -11,6 +11,7 @@ import {
 import { type Plan } from "./planner";
 const uid = () => crypto.randomUUID();
 import {
+  DRILL_BANK,
   FULL_PAPERS,
   MOCK_SUBJECTS,
   type MockQuestion,
@@ -37,6 +38,10 @@ import {
   previewRevisionSchedule,
   type RevisionSchedulePreview,
 } from "./mockRevisionScheduler";
+import { explainMistake, type TutorExplanation } from "./tutorEngine";
+import { TUTOR_NOTES, type ReviewStatus, type TutorNote } from "./tutorNotes";
+import { retrieveTutorNotes } from "./tutorRetriever";
+import { AiGeneratorView } from "./AiGeneratorView";
 
 type StudioStage = "setup" | "active" | "review" | "result";
 
@@ -74,6 +79,18 @@ export function MockStudio({
   const [revisionPreview, setRevisionPreview] =
     useState<RevisionSchedulePreview | null>(null);
   const [revisionApplied, setRevisionApplied] = useState(false);
+  const [tutorExplanations, setTutorExplanations] = useState<
+    Record<string, TutorExplanation>
+  >({});
+  const [openNote, setOpenNote] = useState<TutorNote | null>(null);
+  const [reviewerName, setReviewerName] = useState<string>(plan.name || "");
+  const [reviewerChecks, setReviewerChecks] = useState<
+    Record<string, { solved: boolean; assumptions: boolean; key: boolean }>
+  >({});
+
+  const reviewOverrides = Object.fromEntries(
+    Object.entries(plan.tutorReviews ?? {}).map(([id, rec]) => [id, rec.status]),
+  ) as Record<string, ReviewStatus>;
 
   const availableDrillCount = countAvailableDrillQuestions({
     subject,
@@ -136,6 +153,8 @@ export function MockStudio({
     setResult(null);
     setRevisionPreview(null);
     setRevisionApplied(false);
+    setTutorExplanations({});
+    setOpenNote(null);
     submittedRef.current = false;
     setStage("active");
   }
@@ -158,6 +177,8 @@ export function MockStudio({
     setResult(null);
     setRevisionPreview(null);
     setRevisionApplied(false);
+    setTutorExplanations({});
+    setOpenNote(null);
     submittedRef.current = false;
     setStage("active");
   }
@@ -333,6 +354,10 @@ export function MockStudio({
                 this filter (practice will start with {availableDrillCount}Q).
               </p>
             )}
+            <p className="muted" style={{ fontSize: "0.8rem" }}>
+              Papers A, B &amp; C are practice material (65Q / 100M each);
+              independent external subject-matter sign-off is pending.
+            </p>
             <div className="studio-actions">
               <button
                 type="button"
@@ -386,6 +411,14 @@ export function MockStudio({
             </div>
           </div>
         </div>
+      )}
+
+      {stage === "setup" && (
+        <AiGeneratorView
+          plan={plan}
+          save={save}
+          reviewOverrides={reviewOverrides}
+        />
       )}
 
       {stage === "active" && currentQ && (
@@ -766,12 +799,228 @@ export function MockStudio({
                       >
                         Schedule Revision
                       </button>
+                      {!q.paperId && (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={async () => {
+                            const exp = await explainMistake({
+                              question: q,
+                              userAnswer: answers[q.id],
+                              scoreResult: res,
+                              reviewOverrides,
+                            });
+                            setTutorExplanations((prev) => ({
+                              ...prev,
+                              [q.id]: exp,
+                            }));
+                          }}
+                        >
+                          Explain my mistake
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {tutorExplanations[q.id] && (
+                    <div className="studio-card" style={{ marginTop: "0.5rem" }}>
+                      <div className="rec-item-top">
+                        <strong>{tutorExplanations[q.id].headline}</strong>
+                        <span className="pill">
+                          {tutorExplanations[q.id].label}
+                        </span>
+                      </div>
+                      {tutorExplanations[q.id].possibleMistake && (
+                        <p style={{ marginTop: "0.35rem" }}>
+                          <strong>Possible mistake:</strong>{" "}
+                          {tutorExplanations[q.id].possibleMistake}
+                        </p>
+                      )}
+                      <p className="muted" style={{ whiteSpace: "pre-line", marginTop: "0.35rem" }}>
+                        {tutorExplanations[q.id].explanation}
+                      </p>
+                      {!tutorExplanations[q.id].modelTested && (
+                        <p className="muted" style={{ fontSize: "0.78rem", marginTop: "0.25rem" }}>
+                          Offline mode (no AI endpoint configured; model generation untested).
+                        </p>
+                      )}
+                      {tutorExplanations[q.id].citations.length > 0 && (
+                        <div className="studio-actions">
+                          {tutorExplanations[q.id].citations.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              className="btn"
+                              onClick={() => {
+                                const found =
+                                  TUTOR_NOTES.find((n) => n.id === c.id) ??
+                                  retrieveTutorNotes(q).notes.find(
+                                    (r) => r.note.id === c.id,
+                                  )?.note ??
+                                  null;
+                                setOpenNote(found);
+                              }}
+                            >
+                              {c.title} (
+                              {(reviewOverrides[c.id] ?? c.reviewStatus) ===
+                              "reviewed"
+                                ? "Reviewed"
+                                : "Draft"}
+                              )
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
+
+          {openNote && (
+            <div className="studio-card" style={{ marginTop: "0.75rem" }}>
+              <div className="rec-item-top">
+                <h4>
+                  {openNote.title}{" "}
+                  <span className="pill">
+                    {(reviewOverrides[openNote.id] ?? openNote.reviewStatus) ===
+                    "reviewed"
+                      ? plan.tutorReviews?.[openNote.id]
+                        ? "Reviewed (Local browser)"
+                        : "Reviewed (Project)"
+                      : "Draft"}
+                  </span>
+                </h4>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setOpenNote(null)}
+                >
+                  Close Note
+                </button>
+              </div>
+              {(() => {
+                const drillQ = DRILL_BANK.find(
+                  (d) => d.id === openNote.drillQuestionId,
+                );
+                return drillQ ? (
+                  <p style={{ marginTop: "0.4rem" }}>
+                    <strong>Question ({drillQ.type}):</strong> {drillQ.prompt}{" "}
+                    <span className="muted">
+                      (Key:{" "}
+                      {drillQ.correctNumber ??
+                        (drillQ.correctOption !== undefined
+                          ? drillQ.options?.[drillQ.correctOption]
+                          : drillQ.correctOptions
+                              ?.map((i) => drillQ.options?.[i])
+                              .join(", "))}
+                      )
+                    </span>
+                  </p>
+                ) : null;
+              })()}
+              <p style={{ marginTop: "0.4rem" }}>
+                <strong>Concept:</strong> {openNote.conceptNote}
+              </p>
+              <p style={{ marginTop: "0.35rem" }}>
+                <strong>Worked solution:</strong> {openNote.workedSolution}
+              </p>
+              <p className="muted" style={{ marginTop: "0.35rem" }}>
+                <strong>Assumptions:</strong> {openNote.assumptions} |{" "}
+                <strong>Source:</strong> {openNote.sourceRef}
+              </p>
+              {openNote.reviewReason && (
+                <p className="muted" style={{ fontSize: "0.8rem", marginTop: "0.25rem" }}>
+                  <strong>Audit note:</strong> {openNote.reviewReason}
+                </p>
+              )}
+              {plan.tutorReviews?.[openNote.id] && (
+                <p className="muted" style={{ fontSize: "0.8rem", marginTop: "0.25rem" }}>
+                  <strong>Local browser approval:</strong>{" "}
+                  {plan.tutorReviews[openNote.id].reviewer} on{" "}
+                  {plan.tutorReviews[openNote.id].reviewedAt}
+                </p>
+              )}
+              <div className="studio-card" style={{ marginTop: "0.6rem" }}>
+                <strong>Human Reviewer Checklist</strong>
+                <p className="muted" style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
+                  Approving here saves a <strong>local browser review</strong> in
+                  your plan &amp; backup only; project-wide content approval
+                  requires updating <code>src/tutorNotes.ts</code>.
+                </p>
+                <div className="q-options">
+                  {(
+                    [
+                      ["solved", "Independently solved question"],
+                      ["assumptions", "Verified assumptions & edge cases"],
+                      ["key", "Approved answer key"],
+                    ] as const
+                  ).map(([field, label]) => {
+                    const cur = reviewerChecks[openNote.id] ?? {
+                      solved: false,
+                      assumptions: false,
+                      key: false,
+                    };
+                    return (
+                      <label key={field} className="q-option">
+                        <input
+                          type="checkbox"
+                          checked={cur[field]}
+                          onChange={(e) => {
+                            const next = { ...cur, [field]: e.target.checked };
+                            setReviewerChecks((prev) => ({
+                              ...prev,
+                              [openNote.id]: next,
+                            }));
+                          }}
+                        />
+                        <span>{label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="studio-actions" style={{ alignItems: "center" }}>
+                  <input
+                    type="text"
+                    aria-label="Reviewer name"
+                    placeholder="Reviewer name"
+                    value={reviewerName}
+                    onChange={(e) => setReviewerName(e.target.value)}
+                    style={{
+                      padding: "0.4rem 0.6rem",
+                      border: "1px solid var(--border, #cbd5e1)",
+                      borderRadius: "0.4rem",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={
+                      !(
+                        reviewerChecks[openNote.id]?.solved &&
+                        reviewerChecks[openNote.id]?.assumptions &&
+                        reviewerChecks[openNote.id]?.key &&
+                        reviewerName.trim().length > 0
+                      )
+                    }
+                    onClick={() => {
+                      const nextReviews = {
+                        ...(plan.tutorReviews ?? {}),
+                        [openNote.id]: {
+                          status: "reviewed" as ReviewStatus,
+                          reviewer: reviewerName.trim(),
+                          reviewedAt: today,
+                        },
+                      };
+                      save({ ...plan, tutorReviews: nextReviews });
+                    }}
+                  >
+                    Approve Local Browser Review
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {revisionPreview && (
             <div className="studio-card" style={{ marginTop: "0.75rem" }}>

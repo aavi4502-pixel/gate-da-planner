@@ -115,7 +115,7 @@ export const PAPER_B_QUESTIONS: MockQuestion[] = [
     type: "MSQ",
     difficulty: "medium",
     marks: 2,
-    prompt: "If 'All A are B' and 'Some B are C', which conclusions MUST follow?",
+    prompt: "Assuming A, B, and C are non-empty sets, if 'All A are B' and 'Some B are C', which conclusions MUST follow?",
     options: [
       "All A are C",
       "Some B are A",
@@ -123,7 +123,7 @@ export const PAPER_B_QUESTIONS: MockQuestion[] = [
       "No A is C",
     ],
     correctOptions: [1, 2],
-    explanation: "From All A are B (assuming non-empty A), Some B are A; from Some B are C, Some C are B.",
+    explanation: "Assuming A is non-empty, All A are B implies Some B are A; Some B are C implies Some C are B.",
   },
   {
     id: "pb-ga-10",

@@ -741,7 +741,7 @@ export const PAPER_A_QUESTIONS: MockQuestion[] = [
     marks: 2,
     prompt: "Worst-case comparisons in binary search on 1024 sorted elements (⌊log₂ n⌋ + 1)?",
     correctNumber: 11,
-    tolerance: 1,
+    tolerance: 0.01,
     explanation: "10 + 1 = 11.",
   },
   {

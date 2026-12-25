@@ -2590,3 +2590,10 @@ hr {
   background: inherit;
   color: inherit;
 }
+
+.studio-actions .btn {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  height: auto;
+}

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { MockStudio } from "./MockStudioView";
 import { MockAnalytics } from "./MockAnalyticsView";
 import { StudyRecommendations } from "./StudyRecommendationsView";
+import { WeeklyAdaptiveView } from "./WeeklyAdaptiveView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -481,6 +482,9 @@ export default function Desk() {
               </div>
             )}
             <StudyRecommendations plan={plan} today={today} save={save} />
+            {page === 1 && (
+              <WeeklyAdaptiveView plan={plan} today={today} save={save} />
+            )}
           </>
         )}
         {page === 2 && (

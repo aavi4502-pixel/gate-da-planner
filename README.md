@@ -66,3 +66,30 @@ Contributions are welcome. Explain the student problem, add a small reproducible
 ## License
 
 The original project code and artwork use the [MIT license](LICENSE). Geist is covered by its [SIL Open Font License](assets/geist-license.txt). The generated HTML contains license notices for the bundled font, React, React DOM, Scheduler, Lucide and Zod. Linked exam materials remain with their respective owners.
+
+
+## GATE DA Mock Studio v1.1
+
+### Features
+- Covers all official GATE DA 2027 subjects: Probability & Statistics, Linear Algebra, Calculus & Optimization, Programming & Data Structures, Algorithms, Database Management & Warehousing, Machine Learning, Artificial Intelligence, and General Aptitude.
+- Supports MCQ, MSQ, and NAT question types with difficulty levels (Easy, Medium, Adaptive) and 5, 10, 20, or 30 question sets.
+- Timers for 15, 30, or 180 minutes with `< 1 min` warning and automatic submission at zero.
+- Question navigator palette (answered, unanswered, marked-for-review) and a pre-submission Review Answers screen.
+- Section-wise DA vs. General Aptitude scoring, projected score out of 100, topic-wise accuracy, weakest-topic detection, and personalized revision mocks.
+- Automatic sync to the existing Mock Tracker and `localStorage` / JSON backup & restore.
+
+### Scoring Rules
+- **MCQ:** +1 or +2 for correct; `-1/3` (1-mark) or `-2/3` (2-mark) for wrong answers.
+- **MSQ & NAT:** Full marks for exact/within-tolerance answers; no negative marking.
+
+### Privacy
+- 100% client-side. No paid APIs, API keys, analytics, tracking, or login. All data stays in your browser's `localStorage` and JSON backups.
+
+### Running Locally & Tests
+```bash
+npm install
+npm run check
+npm test
+npm run build
+npm run verify
+```

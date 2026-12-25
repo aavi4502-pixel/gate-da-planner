@@ -1,0 +1,617 @@
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Flag,
+  Play,
+  RotateCcw,
+  Sparkles,
+} from "lucide-react";
+import { type Plan } from "./planner";
+const uid = () => crypto.randomUUID();
+import { MOCK_SUBJECTS, type MockQuestion } from "./mockQuestions";
+import {
+  evaluateMockAttempt,
+  FULL_MOCK_BLUEPRINT,
+  isAnswered,
+  MOCK_STUDIO_VERSION,
+  type DifficultySetting,
+  type MockAttemptRecord,
+  type MockMode,
+  scoreQuestion,
+  selectQuestions,
+  tickTimer,
+  type UserAnswer,
+} from "./mockStudio";
+
+type StudioStage = "setup" | "active" | "review" | "result";
+
+function formatTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function MockStudio({
+  plan,
+  today,
+  save,
+  onPrefillMock,
+}: {
+  plan: Plan;
+  today: string;
+  save: (next: Plan) => void;
+  onPrefillMock: (attempt: MockAttemptRecord) => void;
+}) {
+  const attempts = plan.mockStudioAttempts ?? [];
+  const latestWeakest =
+    attempts.length > 0 ? attempts[attempts.length - 1].weakestTopic : null;
+
+  const [stage, setStage] = useState<StudioStage>("setup");
+  const [subject, setSubject] = useState<string>("Mixed");
+  const [difficulty, setDifficulty] = useState<DifficultySetting>("adaptive");
+  const [questionCount, setQuestionCount] = useState<number>(10);
+  const [durationMinutes, setDurationMinutes] = useState<number>(30);
+  const [mode, setMode] = useState<MockMode>("custom");
+
+  const [questions, setQuestions] = useState<MockQuestion[]>([]);
+  const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
+  const [marked, setMarked] = useState<Record<string, boolean>>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [result, setResult] = useState<MockAttemptRecord | null>(null);
+
+  useEffect(() => {
+    if (stage !== "active" && stage !== "review") return;
+    const timer = window.setInterval(() => {
+      setRemainingSeconds((prev) => {
+        const next = tickTimer(prev);
+        if (next.shouldAutoSubmit) {
+          window.clearInterval(timer);
+          finalizeAttempt(true, 0);
+        }
+        return next.remainingSeconds;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, questions, answers]);
+
+  function startMock(chosenMode: MockMode) {
+    const isFull = chosenMode === "full-blueprint";
+    const effectiveDuration = isFull
+      ? FULL_MOCK_BLUEPRINT.durationMinutes
+      : durationMinutes;
+    const selected = selectQuestions({
+      subject: chosenMode === "revision" ? "Mixed" : subject,
+      difficulty,
+      count: isFull ? FULL_MOCK_BLUEPRINT.totalQuestions : questionCount,
+      mode: chosenMode,
+      weakestTopic: latestWeakest,
+      blueprint: FULL_MOCK_BLUEPRINT,
+    });
+    if (isFull) {
+      setDurationMinutes(FULL_MOCK_BLUEPRINT.durationMinutes);
+    }
+    setMode(chosenMode);
+    setQuestions(selected);
+    setAnswers({});
+    setMarked({});
+    setCurrentIndex(0);
+    setRemainingSeconds(effectiveDuration * 60);
+    setResult(null);
+    setStage("active");
+  }
+
+  function finalizeAttempt(autoSubmitted: boolean, overrideRemaining?: number) {
+    const rem = overrideRemaining ?? remainingSeconds;
+    const spent = Math.max(0, durationMinutes * 60 - rem);
+    const title =
+      mode === "full-blueprint"
+        ? `Full GATE DA Mock (${questions.length}Q / ${durationMinutes}m)`
+        : mode === "revision" && latestWeakest
+          ? `Revision Mock: ${latestWeakest}`
+          : `Mock Studio: ${subject} (${questions.length}Q)`;
+    const evaluated = evaluateMockAttempt(questions, answers, {
+      id: uid(),
+      date: today,
+      title,
+      mode,
+      subjectFilter: subject,
+      difficulty,
+      durationMinutes,
+      timeSpentSeconds: spent,
+      autoSubmitted,
+    });
+
+    const nextAttempts = [...attempts, evaluated];
+    const nextMocks = [
+      ...plan.mocks,
+      {
+        id: uid(),
+        date: today,
+        name: evaluated.title.slice(0, 100),
+        score: evaluated.projectedScore,
+        notes: `Projected ${evaluated.projectedScore}/100 | Raw ${evaluated.rawMarks}/${evaluated.maxMarks} | Weakest: ${evaluated.weakestTopic ?? "None"}`,
+      },
+    ];
+
+    save({
+      ...plan,
+      mockStudioAttempts: nextAttempts,
+      mocks: nextMocks,
+    });
+    setResult(evaluated);
+    setStage("result");
+  }
+
+  const isLowTime = remainingSeconds > 0 && remainingSeconds < 60;
+  const currentQ = questions[currentIndex];
+
+  return (
+    <section className="mock-studio">
+      <header className="studio-head">
+        <div>
+          <span className="studio-badge">{MOCK_STUDIO_VERSION}</span>
+          <h2>GATE DA Mock Studio</h2>
+          <p className="muted">
+            Client-side exam simulator with GATE DA marking rules, section-wise
+            analytics, and automatic mock tracker sync.
+          </p>
+        </div>
+        {(stage === "active" || stage === "review") && (
+          <div
+            className={`studio-timer ${isLowTime ? "low-time" : ""}`}
+            role="timer"
+            aria-live="polite"
+          >
+            <Clock size={16} />
+            <span>{formatTime(remainingSeconds)}</span>
+            {isLowTime && (
+              <span className="timer-warn">
+                <AlertTriangle size={14} /> &lt; 1 min left
+              </span>
+            )}
+          </div>
+        )}
+      </header>
+
+      {stage === "setup" && (
+        <div className="studio-grid">
+          <div className="studio-card">
+            <h3>Configure Practice Mock</h3>
+            <div className="studio-form">
+              <label>
+                <span>Subject</span>
+                <select
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                >
+                  <option value="Mixed">Mixed (All GATE DA Subjects)</option>
+                  {MOCK_SUBJECTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Difficulty</span>
+                <select
+                  value={difficulty}
+                  onChange={(e) =>
+                    setDifficulty(e.target.value as DifficultySetting)
+                  }
+                >
+                  <option value="adaptive">Adaptive (Mixed)</option>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                </select>
+              </label>
+              <label>
+                <span>Questions</span>
+                <select
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                >
+                  {[5, 10, 20, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n} questions
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Timer</span>
+                <select
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                >
+                  <option value={15}>15 minutes</option>
+                  <option value={30}>30 minutes</option>
+                  <option value={180}>180 minutes (Full GATE)</option>
+                </select>
+              </label>
+            </div>
+            <div className="studio-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => startMock("custom")}
+              >
+                <Play size={15} /> Start Mock
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => startMock("full-blueprint")}
+              >
+                <Play size={15} /> Full {FULL_MOCK_BLUEPRINT.totalQuestions}Q GATE Mock ({FULL_MOCK_BLUEPRINT.durationMinutes} min)
+              </button>
+              {latestWeakest && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => startMock("revision")}
+                >
+                  <Sparkles size={15} /> Revision Mock ({latestWeakest})
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="studio-card">
+            <h3>Official GATE DA Blueprint</h3>
+            <ul className="blueprint-list">
+              <li>
+                <strong>General Aptitude (GA):</strong>{" "}
+                {FULL_MOCK_BLUEPRINT.gaQuestions} questions,{" "}
+                {FULL_MOCK_BLUEPRINT.gaMarks} marks
+              </li>
+              <li>
+                <strong>Data Science &amp; AI (DA):</strong>{" "}
+                {FULL_MOCK_BLUEPRINT.daQuestions} questions,{" "}
+                {FULL_MOCK_BLUEPRINT.daMarks} marks
+              </li>
+              <li>
+                <strong>Total:</strong> {FULL_MOCK_BLUEPRINT.totalQuestions}{" "}
+                questions, {FULL_MOCK_BLUEPRINT.totalMarks} marks,{" "}
+                {FULL_MOCK_BLUEPRINT.durationMinutes} minutes
+              </li>
+            </ul>
+            <div className="marking-rules">
+              <h4>Marking Rules</h4>
+              <p>1-mark MCQ wrong: -1/3 | 2-mark MCQ wrong: -2/3</p>
+              <p>MSQ &amp; NAT: No negative marking</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {stage === "active" && currentQ && (
+        <div className="studio-exam">
+          <div className="studio-card question-pane">
+            <div className="q-meta">
+              <span className="pill">{currentQ.subject}</span>
+              <span className="pill">{currentQ.topic}</span>
+              <span className="pill">{currentQ.type}</span>
+              <span className="pill">{currentQ.difficulty}</span>
+              <span className="pill">{currentQ.marks}M</span>
+            </div>
+            <p className="q-prompt">
+              <strong>Q{currentIndex + 1}.</strong> {currentQ.prompt}
+            </p>
+
+            {currentQ.type === "MCQ" && currentQ.options && (
+              <div className="q-options">
+                {currentQ.options.map((opt, idx) => {
+                  const ans = answers[currentQ.id];
+                  const checked = ans?.type === "MCQ" && ans.option === idx;
+                  return (
+                    <label key={idx} className="q-option">
+                      <input
+                        type="radio"
+                        name={currentQ.id}
+                        checked={checked}
+                        onChange={() =>
+                          setAnswers((prev) => ({
+                            ...prev,
+                            [currentQ.id]: { type: "MCQ", option: idx },
+                          }))
+                        }
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {currentQ.type === "MSQ" && currentQ.options && (
+              <div className="q-options">
+                {currentQ.options.map((opt, idx) => {
+                  const ans = answers[currentQ.id];
+                  const selected =
+                    ans?.type === "MSQ" ? ans.options.includes(idx) : false;
+                  return (
+                    <label key={idx} className="q-option">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => {
+                          const prevOpts =
+                            ans?.type === "MSQ" ? ans.options : [];
+                          const nextOpts = selected
+                            ? prevOpts.filter((x) => x !== idx)
+                            : [...prevOpts, idx];
+                          setAnswers((prev) => ({
+                            ...prev,
+                            [currentQ.id]: { type: "MSQ", options: nextOpts },
+                          }));
+                        }}
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {currentQ.type === "NAT" && (
+              <div className="q-nat">
+                <label>
+                  <span>Numerical Answer</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Enter number (e.g. 3.5)"
+                    value={
+                      answers[currentQ.id]?.type === "NAT"
+                        ? (answers[currentQ.id] as { type: "NAT"; value: string })
+                            .value
+                        : ""
+                    }
+                    onChange={(e) =>
+                      setAnswers((prev) => ({
+                        ...prev,
+                        [currentQ.id]: { type: "NAT", value: e.target.value },
+                      }))
+                    }
+                  />
+                </label>
+              </div>
+            )}
+
+            <div className="q-controls">
+              <button
+                type="button"
+                className="btn"
+                disabled={currentIndex === 0}
+                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setMarked((prev) => ({
+                    ...prev,
+                    [currentQ.id]: !prev[currentQ.id],
+                  }))
+                }
+              >
+                <Flag size={14} />{" "}
+                {marked[currentQ.id] ? "Unmark Review" : "Mark for Review"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() =>
+                  setAnswers((prev) => {
+                    const copy = { ...prev };
+                    delete copy[currentQ.id];
+                    return copy;
+                  })
+                }
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={currentIndex === questions.length - 1}
+                onClick={() =>
+                  setCurrentIndex((i) =>
+                    Math.min(questions.length - 1, i + 1),
+                  )
+                }
+              >
+                Next
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => setStage("review")}
+              >
+                Review Answers
+              </button>
+            </div>
+          </div>
+
+          <aside className="studio-card palette-pane">
+            <h4>Question Navigator</h4>
+            <div className="palette-grid">
+              {questions.map((q, idx) => {
+                const answered = isAnswered(answers[q.id]);
+                const isMarked = !!marked[q.id];
+                const cls = [
+                  "palette-btn",
+                  idx === currentIndex ? "current" : "",
+                  answered ? "answered" : "unanswered",
+                  isMarked ? "marked" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    className={cls}
+                    onClick={() => setCurrentIndex(idx)}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="palette-legend">
+              <span>Answered</span>
+              <span>Unanswered</span>
+              <span>Marked</span>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {stage === "review" && (
+        <div className="studio-card">
+          <h3>Review Answers Before Submission</h3>
+          <p className="muted">
+            Answered:{" "}
+            {questions.filter((q) => isAnswered(answers[q.id])).length} /{" "}
+            {questions.length} | Marked for review:{" "}
+            {questions.filter((q) => marked[q.id]).length}
+          </p>
+          <div className="review-list">
+            {questions.map((q, idx) => (
+              <button
+                key={q.id}
+                type="button"
+                className="review-item"
+                onClick={() => {
+                  setCurrentIndex(idx);
+                  setStage("active");
+                }}
+              >
+                <span>
+                  Q{idx + 1} ({q.type}, {q.marks}M) — {q.topic}
+                </span>
+                <span>
+                  {isAnswered(answers[q.id]) ? "Answered" : "Unanswered"}
+                  {marked[q.id] ? " • Marked" : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="studio-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setStage("active")}
+            >
+              Back to Exam
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => finalizeAttempt(false)}
+            >
+              <CheckCircle2 size={15} /> Final Submit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {stage === "result" && result && (
+        <div className="studio-card">
+          <h3>
+            Result Summary {result.autoSubmitted ? "(Auto-Submitted)" : ""}
+          </h3>
+          <div className="result-stats">
+            <div className="stat-box">
+              <span>Projected Score</span>
+              <strong>{result.projectedScore} / 100</strong>
+            </div>
+            <div className="stat-box">
+              <span>Raw Marks</span>
+              <strong>
+                {result.rawMarks} / {result.maxMarks}
+              </strong>
+            </div>
+            <div className="stat-box">
+              <span>DA Section</span>
+              <strong>
+                {result.daMarks} / {result.daMaxMarks}
+              </strong>
+            </div>
+            <div className="stat-box">
+              <span>General Aptitude</span>
+              <strong>
+                {result.gaMarks} / {result.gaMaxMarks}
+              </strong>
+            </div>
+          </div>
+
+          <p className="weakness-banner">
+            <strong>Weakest Topic:</strong> {result.weakestTopic ?? "None"} |{" "}
+            <strong>Recommended Revision:</strong>{" "}
+            {result.recommendedTopic ?? "Keep practicing mixed sets"}
+          </p>
+
+          <h4>Topic-wise Accuracy</h4>
+          <div className="topic-table">
+            {result.topicBreakdown.map((t) => (
+              <div key={t.topic} className="topic-row">
+                <span>
+                  {t.topic} ({t.subject})
+                </span>
+                <span>
+                  {t.correct}/{t.attempted} ({t.accuracy}%) • {t.marks}/
+                  {t.maxMarks}M
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <h4>Solutions &amp; Explanations</h4>
+          <div className="solutions-list">
+            {questions.map((q, idx) => {
+              const res = scoreQuestion(q, answers[q.id]);
+              return (
+                <div key={q.id} className="solution-item">
+                  <p>
+                    <strong>
+                      Q{idx + 1} ({q.type}, {q.marks}M)
+                    </strong>{" "}
+                    — {res.isCorrect ? "Correct" : res.isAttempted ? "Incorrect" : "Unanswered"}{" "}
+                    ({res.marks > 0 ? `+${res.marks}` : res.marks} marks)
+                  </p>
+                  <p className="muted">{q.explanation}</p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="studio-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onPrefillMock(result)}
+            >
+              Open in Mock Tracker
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => setStage("setup")}
+            >
+              <RotateCcw size={15} /> New Mock
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

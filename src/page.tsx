@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo } from "react";
+import { MockStudio } from "./MockStudioView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -476,6 +477,26 @@ export default function Desk() {
         )}
         {page === 2 && (
           <Syllabus {...props} expanded={expanded} expand={expand} />
+        )}
+        {page === 4 && (
+          <MockStudio
+            plan={plan}
+            today={today}
+            save={save}
+            onPrefillMock={(attempt) =>
+              open({
+                kind: "log",
+                mock: true,
+                entry: {
+                  id: attempt.id,
+                  date: attempt.date,
+                  name: attempt.title.slice(0, 100),
+                  score: attempt.projectedScore,
+                  notes: `Projected ${attempt.projectedScore}/100 | Raw ${attempt.rawMarks}/${attempt.maxMarks}`,
+                },
+              })
+            }
+          />
         )}
         {page > 2 && <Scores {...props} mock={page === 4} />}
         <footer>

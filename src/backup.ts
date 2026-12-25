@@ -33,6 +33,44 @@ const pyq = entry
     total: z.number().int().min(1).max(100),
   })
   .refine((r) => r.correct <= r.attempted && Math.abs(r.score) <= r.total);
+const topicBreakdownItem = z
+  .object({
+    topic: z.string().min(1).max(120),
+    subject: z.string().min(1).max(120),
+    attempted: z.number().int().min(0).max(500),
+    correct: z.number().int().min(0).max(500),
+    total: z.number().int().min(1).max(500),
+    accuracy: z.number().finite().min(0).max(100),
+    marks: z.number().finite().min(-200).max(500),
+    maxMarks: z.number().finite().min(1).max(500),
+  })
+  .strict();
+const mockStudioAttempt = z
+  .object({
+    id,
+    date,
+    title: z.string().min(1).max(120),
+    mode: z.enum(["custom", "full-blueprint", "revision"]),
+    subjectFilter: z.string().min(1).max(120),
+    difficulty: z.enum(["easy", "medium", "adaptive"]),
+    durationMinutes: z.number().int().min(1).max(300),
+    timeSpentSeconds: z.number().int().min(0).max(18000),
+    autoSubmitted: z.boolean(),
+    totalQuestions: z.number().int().min(1).max(200),
+    attemptedCount: z.number().int().min(0).max(200),
+    correctCount: z.number().int().min(0).max(200),
+    rawMarks: z.number().finite().min(-200).max(200),
+    maxMarks: z.number().finite().min(1).max(200),
+    projectedScore: z.number().finite().min(-100).max(100),
+    daMarks: z.number().finite().min(-200).max(200),
+    daMaxMarks: z.number().finite().min(0).max(200),
+    gaMarks: z.number().finite().min(-200).max(200),
+    gaMaxMarks: z.number().finite().min(0).max(200),
+    weakestTopic: z.string().nullable(),
+    recommendedTopic: z.string().nullable(),
+    topicBreakdown: z.array(topicBreakdownItem).max(100),
+  })
+  .strict();
 const hours = z.number().int().min(30).max(960).multipleOf(30);
 const goal = z.number().int().min(1).max(100);
 const unique = (items: { id: string }[]) =>
@@ -69,6 +107,7 @@ const schema = z
         ),
         mocks: z.array(entry).refine(unique),
         pyqs: z.array(pyq).refine(unique),
+        mockStudioAttempts: z.array(mockStudioAttempt).refine(unique).optional(),
       })
       .strict()
       .refine((p) => p.goal < p.stretch),

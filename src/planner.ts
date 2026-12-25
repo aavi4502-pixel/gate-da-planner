@@ -37,6 +37,7 @@ export type Entry = {
   correct?: number;
   total?: number;
 };
+import { type MockAttemptRecord } from "./mockStudio.ts";
 export type Plan = {
   name: string;
   weekend: number | null;
@@ -54,6 +55,7 @@ export type Plan = {
   sessions: Record<string, Slot[]>;
   pyqs: Entry[];
   mocks: Entry[];
+  mockStudioAttempts?: MockAttemptRecord[];
 };
 export const initial: Plan = {
   name: "",
@@ -72,6 +74,7 @@ export const initial: Plan = {
   sessions: {},
   pyqs: [],
   mocks: [],
+  mockStudioAttempts: [],
 };
 export function todayIST(now = Date.now()) {
   return new Date(now + 19800000).toISOString().slice(0, 10);

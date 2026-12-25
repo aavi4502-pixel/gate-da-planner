@@ -1,7 +1,9 @@
 import {
-  QUESTION_BANK,
+  DRILL_BANK,
+  FULL_PAPERS,
   type Difficulty,
   type MockQuestion,
+  type PaperId,
 } from "./mockQuestions.ts";
 
 export const MOCK_STUDIO_VERSION = "GATE DA Mock Studio v1.1";
@@ -36,6 +38,11 @@ export const FULL_MOCK_BLUEPRINT: MockBlueprint = {
 
 export type MockMode = "custom" | "full-blueprint" | "revision";
 export type DifficultySetting = Difficulty | "adaptive";
+export type MistakeReason =
+  | "concept-gap"
+  | "calculation-error"
+  | "time-pressure"
+  | "misread";
 
 export type UserAnswer =
   | { type: "MCQ"; option: number | null }
@@ -59,6 +66,10 @@ export interface MockAttemptRecord {
   completedAt?: string;
   title: string;
   mode: MockMode;
+  paperId?: PaperId | "drill";
+  paperVersion?: string;
+  attemptNumber?: number;
+  mistakeReasons?: Record<string, MistakeReason>;
   subjectFilter: string;
   difficulty: DifficultySetting;
   durationMinutes: number;
@@ -167,6 +178,10 @@ export function evaluateMockAttempt(
     completedAt?: string;
     title: string;
     mode: MockMode;
+    paperId?: PaperId | "drill";
+    paperVersion?: string;
+    attemptNumber?: number;
+    mistakeReasons?: Record<string, MistakeReason>;
     subjectFilter: string;
     difficulty: DifficultySetting;
     durationMinutes: number;
@@ -288,11 +303,43 @@ function takeUnique(
   return picked;
 }
 
+export function countAvailableDrillQuestions(options: {
+  subject: string;
+  difficulty: DifficultySetting;
+}): number {
+  let pool = [...DRILL_BANK];
+  if (options.subject !== "Mixed") {
+    pool = pool.filter((q) => q.subject === options.subject);
+  }
+  if (options.difficulty !== "adaptive") {
+    pool = pool.filter((q) => q.difficulty === options.difficulty);
+  }
+  return pool.length;
+}
+
+export function selectFreshDrillQuestion(options: {
+  topic?: string;
+  subject?: string;
+  excludeIds?: Set<string>;
+}): MockQuestion | null {
+  const excluded = options.excludeIds ?? new Set<string>();
+  const byTopic = DRILL_BANK.find(
+    (q) => q.topic === options.topic && !excluded.has(q.id),
+  );
+  if (byTopic) return byTopic;
+  const bySubject = DRILL_BANK.find(
+    (q) => q.subject === options.subject && !excluded.has(q.id),
+  );
+  if (bySubject) return bySubject;
+  return DRILL_BANK.find((q) => !excluded.has(q.id)) ?? DRILL_BANK[0] ?? null;
+}
+
 export function selectQuestions(options: {
   subject: string;
   difficulty: DifficultySetting;
   count: number;
   mode: MockMode;
+  paperId?: PaperId;
   weakestTopic?: string | null;
   blueprint?: MockBlueprint;
 }): MockQuestion[] {
@@ -300,8 +347,10 @@ export function selectQuestions(options: {
 
   if (options.mode === "full-blueprint") {
     const bp = options.blueprint ?? FULL_MOCK_BLUEPRINT;
-    const gaPool = QUESTION_BANK.filter((q) => q.subject === "General Aptitude");
-    const daPool = QUESTION_BANK.filter((q) => q.subject !== "General Aptitude");
+    const paper = FULL_PAPERS[options.paperId ?? "paper-a"];
+    const source = paper.questions;
+    const gaPool = source.filter((q) => q.subject === "General Aptitude");
+    const daPool = source.filter((q) => q.subject !== "General Aptitude");
 
     const ga1 = takeUnique(
       gaPool.filter((q) => q.marks === 1),
@@ -338,7 +387,9 @@ export function selectQuestions(options: {
     return [...ga1, ...ga2, ...gaRest, ...da1, ...da2, ...daRest];
   }
 
-  let pool = [...QUESTION_BANK];
+  // Ordinary practice and weak-topic revision draw strictly from DRILL_BANK
+  // so unseen full-paper questions (Papers A, B, C) are preserved.
+  let pool = [...DRILL_BANK];
 
   if (options.mode === "revision" && options.weakestTopic) {
     const weak = pool.filter((q) => q.topic === options.weakestTopic);
@@ -351,13 +402,12 @@ export function selectQuestions(options: {
   if (options.difficulty !== "adaptive") {
     const matched = pool.filter((q) => q.difficulty === options.difficulty);
     if (matched.length > 0) {
-      const rest = pool.filter((q) => q.difficulty !== options.difficulty);
-      pool = [...matched, ...rest];
+      pool = matched;
     }
   }
 
   if (pool.length === 0) {
-    pool = [...QUESTION_BANK];
+    pool = [...DRILL_BANK];
   }
 
   return takeUnique(pool, Math.min(options.count, pool.length), seen);

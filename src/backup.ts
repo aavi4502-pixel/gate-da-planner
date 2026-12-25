@@ -46,6 +46,12 @@ const topicBreakdownItem = z
     maxMarks: z.number().finite().min(1).max(500),
   })
   .strict();
+const mistakeReason = z.enum([
+  "concept-gap",
+  "calculation-error",
+  "time-pressure",
+  "misread",
+]);
 const mockStudioAttempt = z
   .object({
     id,
@@ -53,6 +59,10 @@ const mockStudioAttempt = z
     completedAt: z.string().datetime().optional(),
     title: z.string().min(1).max(120),
     mode: z.enum(["custom", "full-blueprint", "revision"]),
+    paperId: z.enum(["paper-a", "paper-b", "paper-c", "drill"]).optional(),
+    paperVersion: z.string().min(1).max(20).optional(),
+    attemptNumber: z.number().int().min(1).max(500).optional(),
+    mistakeReasons: z.record(z.string().min(1).max(80), mistakeReason).optional(),
     subjectFilter: z.string().min(1).max(120),
     difficulty: z.enum(["easy", "medium", "adaptive"]),
     durationMinutes: z.number().int().min(1).max(300),

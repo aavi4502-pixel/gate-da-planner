@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import { BarChart3, Sparkles, TrendingUp } from "lucide-react";
 import { type Plan } from "./planner";
 import {
+  classifyAttempt,
   computeAnalyticsSummary,
+  computeFullPaperComparison,
   computeSectionComparison,
   computeTopicAnalytics,
   filterAttempts,
@@ -44,6 +46,10 @@ export function MockAnalytics({
   const topics = useMemo(
     () => computeTopicAnalytics(filtered),
     [filtered],
+  );
+  const paperComparison = useMemo(
+    () => computeFullPaperComparison(filtered, plan.goal, plan.stretch),
+    [filtered, plan.goal, plan.stretch],
   );
 
   const trendPoints = useMemo(() => {
@@ -144,7 +150,57 @@ export function MockAnalytics({
               <span>Target Status ({plan.goal}–{plan.stretch}+)</span>
               <strong>{summary.targetStatus}</strong>
             </div>
+            <div className="stat-box">
+              <span>Unseen Full-Paper Avg</span>
+              <strong>
+                {paperComparison.firstAttemptAvg !== null
+                  ? `${paperComparison.firstAttemptAvg} / 100`
+                  : "—"}
+              </strong>
+              <small>{paperComparison.targetBandStatus}</small>
+            </div>
           </div>
+
+          <div className="studio-card">
+            <h4>Attempt Log (First Attempts, Retakes &amp; Practice)</h4>
+            <div className="topic-table">
+              {filtered.map((a) => (
+                <div key={a.id} className="topic-row">
+                  <span>
+                    {a.title} ({a.date}) ·{" "}
+                    <strong>{classifyAttempt(a)}</strong>
+                  </span>
+                  <span>
+                    {a.mode === "full-blueprint"
+                      ? `${a.projectedScore} / 100`
+                      : `Practice: ${a.projectedScore}%`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {paperComparison.topicDeltas.length > 0 && (
+            <div className="studio-card">
+              <h4>Topic Changes Between Full Papers</h4>
+              <div className="topic-table">
+                {paperComparison.topicDeltas.slice(0, 8).map((td) => (
+                  <div key={td.topic} className="topic-row">
+                    <span>
+                      {td.topic} ({td.prevQuestions}Q → {td.currQuestions}Q)
+                    </span>
+                    <span>
+                      {td.prevAccuracy}% → {td.currAccuracy}% (
+                      {td.deltaAccuracy >= 0
+                        ? `+${td.deltaAccuracy}%`
+                        : `${td.deltaAccuracy}%`}
+                      )
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className={`trend-banner trend-${summary.trend}`} role="status">
             <TrendingUp size={16} />

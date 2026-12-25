@@ -48,8 +48,8 @@ test("NAT scoring: within tolerance gets full marks, wrong has no negative marki
 });
 
 test("Section-wise DA & GA scores, projected score, and weakest topic detection", () => {
-  const daQ = QUESTION_BANK.find((q) => q.subject !== "General Aptitude" && q.type === "MCQ");
-  const gaQ = QUESTION_BANK.find((q) => q.subject === "General Aptitude" && q.type === "MCQ");
+  const daQ = QUESTION_BANK.find((q) => q.subject !== "General Aptitude" && q.type === "MCQ" && q.marks === 2);
+  const gaQ = QUESTION_BANK.find((q) => q.subject === "General Aptitude" && q.type === "MCQ" && q.marks === 1);
   assert.ok(daQ && gaQ);
 
   const wrongDa = (daQ.correctOption + 1) % daQ.options.length;
@@ -198,26 +198,26 @@ test("Partial MSQ gets 0 marks and revision mode prioritizes weakest topic witho
     difficulty: "adaptive",
     count: 5,
     mode: "revision",
-    weakestTopic: msq.topic,
+    weakestTopic: "Bayes' theorem",
   });
   assert.equal(rev.length, 5);
-  assert.equal(rev[0].topic, msq.topic);
+  assert.equal(rev[0].topic, "Bayes' theorem");
   assert.equal(new Set(rev.map((q) => q.id)).size, 5);
 });
 
 test("NAT accepts equivalent numeric representations like 34.0 for 34", () => {
-  const nat = QUESTION_BANK.find((q) => q.id === "la-1"); // correctNumber: 34
+  const nat = QUESTION_BANK.find((q) => q.id === "pa-da-5"); // correctNumber: 34
   assert.ok(nat);
   assert.equal(scoreQuestion(nat, { type: "NAT", value: "34.0" }).marks, nat.marks);
   assert.equal(scoreQuestion(nat, { type: "NAT", value: " 34.00 " }).marks, nat.marks);
 });
 
 test("Exact penalty summation: +1, +1, -2/3 on 7-mark test yields 4/3 (19.05%)", () => {
-  const qWrong2M = QUESTION_BANK.find((q) => q.id === "ps-1"); // 2M MCQ
-  const qNat1 = QUESTION_BANK.find((q) => q.id === "ps-2"); // 1M NAT
-  const qMsq2 = QUESTION_BANK.find((q) => q.id === "ps-3"); // 2M MSQ
-  const qNat2 = QUESTION_BANK.find((q) => q.id === "ps-4"); // 1M NAT
-  const qNat3 = QUESTION_BANK.find((q) => q.id === "la-1"); // 1M NAT
+  const qWrong2M = QUESTION_BANK.find((q) => q.id === "pa-da-26"); // 2M MCQ
+  const qNat1 = QUESTION_BANK.find((q) => q.id === "pa-da-1"); // 1M NAT
+  const qMsq2 = QUESTION_BANK.find((q) => q.id === "pa-da-27"); // 2M MSQ
+  const qNat2 = QUESTION_BANK.find((q) => q.id === "pa-da-2"); // 1M NAT
+  const qNat3 = QUESTION_BANK.find((q) => q.id === "pa-da-5"); // 1M NAT
   assert.ok(qWrong2M && qNat1 && qMsq2 && qNat2 && qNat3);
 
   const wrongOpt = (qWrong2M.correctOption + 1) % qWrong2M.options.length;

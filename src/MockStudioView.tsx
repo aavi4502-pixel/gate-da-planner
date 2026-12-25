@@ -10,20 +10,33 @@ import {
 } from "lucide-react";
 import { type Plan } from "./planner";
 const uid = () => crypto.randomUUID();
-import { MOCK_SUBJECTS, type MockQuestion } from "./mockQuestions";
 import {
+  FULL_PAPERS,
+  MOCK_SUBJECTS,
+  type MockQuestion,
+  type PaperId,
+} from "./mockQuestions";
+import {
+  countAvailableDrillQuestions,
   evaluateMockAttempt,
   FULL_MOCK_BLUEPRINT,
   isAnswered,
+  type MistakeReason,
   MOCK_STUDIO_VERSION,
   type DifficultySetting,
   type MockAttemptRecord,
   type MockMode,
   scoreQuestion,
+  selectFreshDrillQuestion,
   selectQuestions,
   tickTimer,
   type UserAnswer,
 } from "./mockStudio";
+import {
+  applyRevisionBlock,
+  previewRevisionSchedule,
+  type RevisionSchedulePreview,
+} from "./mockRevisionScheduler";
 
 type StudioStage = "setup" | "active" | "review" | "result";
 
@@ -55,7 +68,17 @@ export function MockStudio({
   const [difficulty, setDifficulty] = useState<DifficultySetting>("adaptive");
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [durationMinutes, setDurationMinutes] = useState<number>(30);
+  const [selectedPaper, setSelectedPaper] = useState<PaperId>("paper-a");
   const [mode, setMode] = useState<MockMode>("custom");
+  const [activePaperId, setActivePaperId] = useState<PaperId | "drill">("drill");
+  const [revisionPreview, setRevisionPreview] =
+    useState<RevisionSchedulePreview | null>(null);
+  const [revisionApplied, setRevisionApplied] = useState(false);
+
+  const availableDrillCount = countAvailableDrillQuestions({
+    subject,
+    difficulty,
+  });
 
   const [questions, setQuestions] = useState<MockQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, UserAnswer>>({});
@@ -90,17 +113,20 @@ export function MockStudio({
     const effectiveDuration = isFull
       ? FULL_MOCK_BLUEPRINT.durationMinutes
       : durationMinutes;
+    const paperChoice: PaperId | "drill" = isFull ? selectedPaper : "drill";
     const selected = selectQuestions({
       subject: chosenMode === "revision" ? "Mixed" : subject,
       difficulty,
       count: isFull ? FULL_MOCK_BLUEPRINT.totalQuestions : questionCount,
       mode: chosenMode,
+      paperId: isFull ? selectedPaper : undefined,
       weakestTopic: topicOverride ?? latestWeakest,
       blueprint: FULL_MOCK_BLUEPRINT,
     });
     if (isFull) {
       setDurationMinutes(FULL_MOCK_BLUEPRINT.durationMinutes);
     }
+    setActivePaperId(paperChoice);
     setMode(chosenMode);
     setQuestions(selected);
     setAnswers({});
@@ -108,6 +134,30 @@ export function MockStudio({
     setCurrentIndex(0);
     setRemainingSeconds(effectiveDuration * 60);
     setResult(null);
+    setRevisionPreview(null);
+    setRevisionApplied(false);
+    submittedRef.current = false;
+    setStage("active");
+  }
+
+  function startSingleFreshDrill(q: MockQuestion) {
+    const exclude = new Set(questions.map((x) => x.id));
+    const fresh = selectFreshDrillQuestion({
+      topic: q.topic,
+      subject: q.subject,
+      excludeIds: exclude,
+    });
+    if (!fresh) return;
+    setActivePaperId("drill");
+    setMode("revision");
+    setQuestions([fresh]);
+    setAnswers({});
+    setMarked({});
+    setCurrentIndex(0);
+    setRemainingSeconds(15 * 60);
+    setResult(null);
+    setRevisionPreview(null);
+    setRevisionApplied(false);
     submittedRef.current = false;
     setStage("active");
   }
@@ -117,17 +167,27 @@ export function MockStudio({
     submittedRef.current = true;
     const rem = overrideRemaining ?? remainingSeconds;
     const spent = Math.max(0, durationMinutes * 60 - rem);
-    const title =
-      mode === "full-blueprint"
-        ? `Full GATE DA Mock (${questions.length}Q / ${durationMinutes}m)`
-        : mode === "revision" && latestWeakest
-          ? `Revision Mock: ${latestWeakest}`
-          : `Mock Studio: ${subject} (${questions.length}Q)`;
+    const paperMeta =
+      mode === "full-blueprint" && activePaperId !== "drill"
+        ? FULL_PAPERS[activePaperId]
+        : null;
+    const priorSamePaper = paperMeta
+      ? attempts.filter((a) => a.paperId === paperMeta.id).length
+      : attempts.filter((a) => a.mode !== "full-blueprint").length;
+    const attemptNumber = priorSamePaper + 1;
+    const title = paperMeta
+      ? `${paperMeta.label} — Attempt #${attemptNumber}`
+      : mode === "revision" && latestWeakest
+        ? `Revision Drill: ${latestWeakest}`
+        : `Practice Drill: ${subject} (${questions.length}Q)`;
     const evaluated = evaluateMockAttempt(questions, answers, {
       id: uid(),
       date: today,
       title,
       mode,
+      paperId: activePaperId,
+      paperVersion: paperMeta?.version ?? "v1",
+      attemptNumber,
       subjectFilter: subject,
       difficulty,
       durationMinutes,
@@ -247,7 +307,32 @@ export function MockStudio({
                   <option value={180}>180 minutes (Full GATE)</option>
                 </select>
               </label>
+              <label>
+                <span>Full Mock Paper</span>
+                <select
+                  aria-label="Select full mock paper"
+                  value={selectedPaper}
+                  onChange={(e) => setSelectedPaper(e.target.value as PaperId)}
+                >
+                  {Object.values(FULL_PAPERS).map((p) => {
+                    const count = attempts.filter(
+                      (a) => a.paperId === p.id,
+                    ).length;
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.label} {count > 0 ? `(${count} taken)` : "(Unseen)"}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
             </div>
+            {availableDrillCount < questionCount && (
+              <p className="muted" role="status">
+                {availableDrillCount} matching drill question(s) available for
+                this filter (practice will start with {availableDrillCount}Q).
+              </p>
+            )}
             <div className="studio-actions">
               <button
                 type="button"
@@ -316,6 +401,11 @@ export function MockStudio({
             <p className="q-prompt">
               <strong>Q{currentIndex + 1}.</strong> {currentQ.prompt}
             </p>
+            {currentQ.workedExample && (
+              <p className="muted" style={{ marginBottom: "0.5rem" }}>
+                <strong>Worked example:</strong> {currentQ.workedExample}
+              </p>
+            )}
 
             {currentQ.type === "MCQ" && currentQ.options && (
               <div className="q-options">
@@ -596,24 +686,128 @@ export function MockStudio({
             ))}
           </div>
 
-          <h4>Solutions &amp; Explanations</h4>
+          <h4>Solutions, Mistakes &amp; Explanations</h4>
           <div className="solutions-list">
             {questions.map((q, idx) => {
               const res = scoreQuestion(q, answers[q.id]);
+              const reason = result.mistakeReasons?.[q.id] ?? "";
               return (
                 <div key={q.id} className="solution-item">
                   <p>
                     <strong>
-                      Q{idx + 1} ({q.type}, {q.marks}M)
+                      Q{idx + 1} ({q.type}, {q.marks}M — {q.topic})
                     </strong>{" "}
-                    — {res.isCorrect ? "Correct" : res.isAttempted ? "Incorrect" : "Unanswered"}{" "}
+                    —{" "}
+                    {res.isCorrect
+                      ? "Correct"
+                      : res.isAttempted
+                        ? "Incorrect"
+                        : "Unanswered"}{" "}
                     ({res.marks > 0 ? `+${res.marks}` : res.marks} marks)
                   </p>
                   <p className="muted">{q.explanation}</p>
+                  {!res.isCorrect && (
+                    <div className="mistake-tools">
+                      <label>
+                        <span>Mistake cause: </span>
+                        <select
+                          aria-label={`Mistake cause for Q${idx + 1}`}
+                          value={reason}
+                          onChange={(e) => {
+                            const val = e.target.value as MistakeReason | "";
+                            const nextReasons = {
+                              ...(result.mistakeReasons ?? {}),
+                            };
+                            if (val) nextReasons[q.id] = val;
+                            else delete nextReasons[q.id];
+                            const updatedResult = {
+                              ...result,
+                              mistakeReasons: nextReasons,
+                            };
+                            setResult(updatedResult);
+                            save({
+                              ...plan,
+                              mockStudioAttempts: attempts.map((a) =>
+                                a.id === result.id ? updatedResult : a,
+                              ),
+                            });
+                          }}
+                        >
+                          <option value="">Select reason (optional)</option>
+                          <option value="concept-gap">Concept gap</option>
+                          <option value="calculation-error">
+                            Calculation error
+                          </option>
+                          <option value="time-pressure">Time pressure</option>
+                          <option value="misread">Misread question</option>
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => startSingleFreshDrill(q)}
+                      >
+                        Try Fresh Drill Question
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          setRevisionApplied(false);
+                          setRevisionPreview(
+                            previewRevisionSchedule(plan, {
+                              topic: q.topic,
+                              subject: q.subject,
+                              reason: reason || undefined,
+                              today,
+                            }),
+                          );
+                        }}
+                      >
+                        Schedule Revision
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
+
+          {revisionPreview && (
+            <div className="studio-card" style={{ marginTop: "0.75rem" }}>
+              <h4>Revision Schedule Preview</h4>
+              {revisionPreview.canFit && revisionPreview.slot ? (
+                <>
+                  <p className="muted">
+                    Will add <strong>{revisionPreview.slot.title}</strong> (
+                    {revisionPreview.revisionMinutes} min) on{" "}
+                    <strong>{revisionPreview.targetDate}</strong> (budget{" "}
+                    {revisionPreview.availableBudget}m;{" "}
+                    {revisionPreview.preservedSessionsCount} existing session(s)
+                    preserved, {revisionPreview.skippedRestDays} rest day(s)
+                    skipped).
+                  </p>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => {
+                      save(applyRevisionBlock(plan, revisionPreview));
+                      setRevisionApplied(true);
+                    }}
+                  >
+                    {revisionApplied
+                      ? "Revision Added to Schedule"
+                      : "Confirm & Add to Schedule"}
+                  </button>
+                </>
+              ) : (
+                <p className="muted">
+                  No active day with &ge; 15 free minutes found in the next 14
+                  days. Adjust your daily budget or schedule manually.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="studio-actions">
             {result.weakestTopic && (

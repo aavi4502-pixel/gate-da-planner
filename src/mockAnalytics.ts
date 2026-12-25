@@ -54,6 +54,90 @@ function daysBetween(dateA: string, dateB: string): number {
   return Math.round((b - a) / 86400000);
 }
 
+export type AttemptCategoryLabel =
+  | "First attempt"
+  | "Retake"
+  | "Practice"
+  | "Legacy / Unassigned";
+
+export function classifyAttempt(a: MockAttemptRecord): AttemptCategoryLabel {
+  if (a.mode !== "full-blueprint") return "Practice";
+  if (!a.paperId || a.paperId === "drill") return "Legacy / Unassigned";
+  return (a.attemptNumber ?? 1) <= 1 ? "First attempt" : "Retake";
+}
+
+export interface PaperDeltaItem {
+  topic: string;
+  prevAccuracy: number;
+  prevQuestions: number;
+  currAccuracy: number;
+  currQuestions: number;
+  deltaAccuracy: number;
+}
+
+export function computeFullPaperComparison(
+  attempts: MockAttemptRecord[],
+  goal = 50,
+  stretch = 60,
+): {
+  firstAttempts: MockAttemptRecord[];
+  firstAttemptAvg: number | null;
+  targetBandStatus: string;
+  topicDeltas: PaperDeltaItem[];
+} {
+  const firstAttempts = attempts.filter(
+    (a) =>
+      a.mode === "full-blueprint" &&
+      a.paperId &&
+      a.paperId !== "drill" &&
+      (a.attemptNumber ?? 1) <= 1,
+  );
+  const firstAttemptAvg =
+    firstAttempts.length > 0
+      ? round2(
+          firstAttempts.reduce((s, a) => s + a.projectedScore, 0) /
+            firstAttempts.length,
+        )
+      : null;
+
+  const targetBandStatus =
+    firstAttemptAvg === null
+      ? "No unseen full-paper first attempts yet"
+      : firstAttemptAvg >= stretch
+        ? `Exceeding stretch (${firstAttemptAvg} vs ${goal}–${stretch}+)`
+        : firstAttemptAvg >= goal
+          ? `Within target (${firstAttemptAvg} vs ${goal}–${stretch}+)`
+          : `Below ${goal} target (${round2(goal - firstAttemptAvg)} pts gap)`;
+
+  const topicDeltas: PaperDeltaItem[] = [];
+  if (firstAttempts.length >= 2) {
+    const prev = firstAttempts[firstAttempts.length - 2];
+    const curr = firstAttempts[firstAttempts.length - 1];
+    const prevMap = new Map(prev.topicBreakdown.map((t) => [t.topic, t]));
+    for (const ct of curr.topicBreakdown) {
+      const pt = prevMap.get(ct.topic);
+      if (pt) {
+        topicDeltas.push({
+          topic: ct.topic,
+          prevAccuracy: pt.accuracy,
+          prevQuestions: pt.total,
+          currAccuracy: ct.accuracy,
+          currQuestions: ct.total,
+          deltaAccuracy: ct.accuracy - pt.accuracy,
+        });
+      }
+    }
+    topicDeltas.sort((a, b) => b.deltaAccuracy - a.deltaAccuracy);
+  }
+
+  return {
+    firstAttempts,
+    firstAttemptAvg,
+    targetBandStatus,
+    topicDeltas,
+  };
+}
+
 export function filterAttempts(
   attempts: MockAttemptRecord[],
   options: {

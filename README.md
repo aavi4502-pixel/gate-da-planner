@@ -97,3 +97,7 @@ npm run verify
 ### Exam Date & Official Schedule
 - **Default Exam Date:** `2027-02-14` (Sunday, 14 February 2027 — tentative IIT Madras GATE 2027 schedule: DA1 9:30 am–12:30 pm IST, DA2 2:30–5:30 pm IST).
 - **Official Timetable:** https://gate2027.iitm.ac.in/examination_schedule
+
+### Question Bank & Paper Counts
+- **3 Independent Full Papers (Papers A, B, C):** `195` distinct original questions (`65` per paper: `10` GA / `15` marks + `55` DA / `85` marks = `100` marks, `180` minutes).
+- **Separate Maths & Drill Bank (`DRILL_BANK`):** `23` isolated practice/revision questions (covering Probability, Statistics, Linear Algebra, Calculus, Optimization, and core DA subjects) so routine drills never reveal unseen full-paper questions.

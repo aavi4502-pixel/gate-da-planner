@@ -2566,3 +2566,12 @@ hr {
   flex-direction: column;
   gap: 0.35rem;
 }
+
+
+/* Monthly Progress Dashboard */
+.monthly-progress {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}

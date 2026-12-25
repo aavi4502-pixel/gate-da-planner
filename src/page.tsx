@@ -5,6 +5,7 @@ import { MockAnalytics } from "./MockAnalyticsView";
 import { StudyRecommendations } from "./StudyRecommendationsView";
 import { WeeklyAdaptiveView } from "./WeeklyAdaptiveView";
 import { WeeklyProgressReviewView } from "./WeeklyProgressReviewView";
+import { MonthlyProgressView } from "./MonthlyProgressView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -483,6 +484,7 @@ export default function Desk() {
               </div>
             )}
             <StudyRecommendations plan={plan} today={today} save={save} />
+            {page === 0 && <MonthlyProgressView plan={plan} today={today} />}
             {page === 1 && (
               <>
                 <WeeklyAdaptiveView plan={plan} today={today} save={save} />

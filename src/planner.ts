@@ -41,6 +41,7 @@ export type Entry = {
 import { type MockAttemptRecord } from "./mockStudio.ts";
 import { type GeneratedDraftRecord } from "./aiQuestionGenerator.ts";
 import { type TutorReviewRecord } from "./tutorNotes.ts";
+import { type BanditOutcomeRecord } from "./banditLogger.ts";
 export type Plan = {
   name: string;
   weekend: number | null;
@@ -61,6 +62,7 @@ export type Plan = {
   mockStudioAttempts?: MockAttemptRecord[];
   generatedQuestions?: GeneratedDraftRecord[];
   tutorReviews?: Record<string, TutorReviewRecord>;
+  banditLogs?: BanditOutcomeRecord[];
 };
 export const initial: Plan = {
   name: "",
@@ -82,6 +84,7 @@ export const initial: Plan = {
   mockStudioAttempts: [],
   generatedQuestions: [],
   tutorReviews: {},
+  banditLogs: [],
 };
 export function latestMockEntry(mocks: Entry[]): Entry | undefined {
   if (mocks.length === 0) return undefined;

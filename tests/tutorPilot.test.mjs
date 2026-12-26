@@ -8,11 +8,11 @@ import { explainMistake } from "../src/tutorEngine.ts";
 import { initial } from "../src/planner.ts";
 import { parseBackup, serialize } from "../src/backup.ts";
 
-test("Tutor notes cover all 23 DRILL_BANK drills across all subjects with valid sourceMeta and reviewed status", () => {
+test("Tutor notes cover all 71 DRILL_BANK drills across all subjects with valid sourceMeta and reviewed status", () => {
   assert.equal(TUTOR_NOTES.length, DRILL_BANK.length);
-  assert.equal(TUTOR_NOTES.length, 23);
+  assert.equal(TUTOR_NOTES.length, 71);
   const reviewed = TUTOR_NOTES.filter((n) => n.reviewStatus === "reviewed");
-  assert.equal(reviewed.length, 23);
+  assert.equal(reviewed.length, 71);
   for (const n of TUTOR_NOTES) {
     assert.ok(n.conceptNote && n.workedSolution && n.commonMistakes && n.assumptions && n.sourceRef);
     assert.ok(n.sourceMeta.title.length > 0);
@@ -154,7 +154,9 @@ test("Every reviewed Probability & Linear Algebra drill note has complete offlin
     const correctAns =
       q.type === "NAT"
         ? { type: "NAT", value: String((q.correctNumber ?? 0) + (q.tolerance ?? 0) * 0.5) }
-        : { type: "MCQ", option: q.correctOption ?? 0 };
+        : q.type === "MSQ"
+          ? { type: "MSQ", options: q.correctOptions ?? [] }
+          : { type: "MCQ", option: q.correctOption ?? 0 };
     const correctRes = scoreQuestion(q, correctAns);
     assert.equal(correctRes.isCorrect, true, `${q.id} tolerance failed`);
 
@@ -162,7 +164,9 @@ test("Every reviewed Probability & Linear Algebra drill note has complete offlin
     const wrongAns =
       q.type === "NAT"
         ? { type: "NAT", value: "9999" }
-        : { type: "MCQ", option: ((q.correctOption ?? 0) + 1) % (q.options?.length ?? 4) };
+        : q.type === "MSQ"
+          ? { type: "MSQ", options: [((q.correctOptions?.[0] ?? 0) + 1) % (q.options?.length ?? 4)] }
+          : { type: "MCQ", option: ((q.correctOption ?? 0) + 1) % (q.options?.length ?? 4) };
     const wrongRes = scoreQuestion(q, wrongAns);
     assert.equal(wrongRes.isCorrect, false);
 

@@ -30,6 +30,7 @@ import {
   scoreQuestion,
   selectFreshDrillQuestion,
   selectQuestions,
+  type StageFilter,
   tickTimer,
   type UserAnswer,
 } from "./mockStudio";
@@ -42,6 +43,11 @@ import { explainMistake, type TutorExplanation } from "./tutorEngine";
 import { TUTOR_NOTES, type ReviewStatus, type TutorNote } from "./tutorNotes";
 import { retrieveTutorNotes } from "./tutorRetriever";
 import { AiGeneratorView } from "./AiGeneratorView";
+import {
+  createBanditOutcome,
+  resolveFollowUpOutcome,
+  summarizeBanditOutcomes,
+} from "./banditLogger";
 
 type StudioStage = "setup" | "active" | "review" | "result";
 
@@ -70,6 +76,8 @@ export function MockStudio({
 
   const [stage, setStage] = useState<StudioStage>("setup");
   const [subject, setSubject] = useState<string>("Mixed");
+  const [topicFilter, setTopicFilter] = useState<string>("All");
+  const [stageFilter, setStageFilter] = useState<StageFilter>("all");
   const [difficulty, setDifficulty] = useState<DifficultySetting>("adaptive");
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [durationMinutes, setDurationMinutes] = useState<number>(30);
@@ -78,6 +86,12 @@ export function MockStudio({
   const [activePaperId, setActivePaperId] = useState<PaperId | "drill">("drill");
   const [revisionPreview, setRevisionPreview] =
     useState<RevisionSchedulePreview | null>(null);
+  const [revisionSource, setRevisionSource] = useState<{
+    topic: string;
+    subject: string;
+    sourceQuestionId: string;
+    reason?: MistakeReason;
+  } | null>(null);
   const [revisionApplied, setRevisionApplied] = useState(false);
   const [tutorExplanations, setTutorExplanations] = useState<
     Record<string, TutorExplanation>
@@ -92,9 +106,23 @@ export function MockStudio({
     Object.entries(plan.tutorReviews ?? {}).map(([id, rec]) => [id, rec.status]),
   ) as Record<string, ReviewStatus>;
 
+  const drillTopics = Array.from(
+    new Set(
+      DRILL_BANK.filter(
+        (q) => subject === "Mixed" || q.subject === subject,
+      ).map((q) => q.topic),
+    ),
+  );
+  const effectiveTopicFilter =
+    topicFilter === "All" || drillTopics.includes(topicFilter)
+      ? topicFilter
+      : "All";
+
   const availableDrillCount = countAvailableDrillQuestions({
     subject,
+    topic: effectiveTopicFilter,
     difficulty,
+    stage: stageFilter,
   });
 
   const [questions, setQuestions] = useState<MockQuestion[]>([]);
@@ -133,7 +161,9 @@ export function MockStudio({
     const paperChoice: PaperId | "drill" = isFull ? selectedPaper : "drill";
     const selected = selectQuestions({
       subject: chosenMode === "revision" ? "Mixed" : subject,
+      topic: chosenMode === "custom" ? effectiveTopicFilter : undefined,
       difficulty,
+      stage: chosenMode === "custom" ? stageFilter : undefined,
       count: isFull ? FULL_MOCK_BLUEPRINT.totalQuestions : questionCount,
       mode: chosenMode,
       paperId: isFull ? selectedPaper : undefined,
@@ -167,6 +197,19 @@ export function MockStudio({
       excludeIds: exclude,
     });
     if (!fresh) return;
+    const outcome = createBanditOutcome({
+      id: uid(),
+      subject: q.subject,
+      topic: q.topic,
+      sourceQuestionId: q.id,
+      mistakeReason: result?.mistakeReasons?.[q.id],
+      actionChosen: "fresh-followup",
+      followUpQuestionId: fresh.id,
+    });
+    save({
+      ...plan,
+      banditLogs: [...(plan.banditLogs ?? []), outcome],
+    });
     setActivePaperId("drill");
     setMode("revision");
     setQuestions([fresh]);
@@ -232,10 +275,26 @@ export function MockStudio({
           ]
         : plan.mocks;
 
+    const existingLogs = plan.banditLogs ?? [];
+    const nextBanditLogs =
+      questions.length === 1 &&
+      existingLogs.some(
+        (b) =>
+          b.followUpQuestionId === questions[0].id &&
+          b.followUpCorrect === null,
+      )
+        ? resolveFollowUpOutcome(
+            existingLogs,
+            questions[0].id,
+            evaluated.correctCount === 1,
+          )
+        : existingLogs;
+
     save({
       ...plan,
       mockStudioAttempts: nextAttempts,
       mocks: nextMocks,
+      banditLogs: nextBanditLogs,
     });
     setResult(evaluated);
     setStage("result");
@@ -281,7 +340,10 @@ export function MockStudio({
                 <span>Subject</span>
                 <select
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    setTopicFilter("All");
+                  }}
                 >
                   <option value="Mixed">Mixed (All GATE DA Subjects)</option>
                   {MOCK_SUBJECTS.map((s) => (
@@ -289,6 +351,34 @@ export function MockStudio({
                       {s}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label>
+                <span>Topic</span>
+                <select
+                  aria-label="Practice topic filter"
+                  value={effectiveTopicFilter}
+                  onChange={(e) => setTopicFilter(e.target.value)}
+                >
+                  <option value="All">All topics</option>
+                  {drillTopics.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Stage</span>
+                <select
+                  aria-label="Practice stage filter"
+                  value={stageFilter}
+                  onChange={(e) => setStageFilter(e.target.value as StageFilter)}
+                >
+                  <option value="all">All stages (Beginner → Worked → Follow-up)</option>
+                  <option value="beginner">Beginner</option>
+                  <option value="worked">Worked example</option>
+                  <option value="followup">Follow-up</option>
                 </select>
               </label>
               <label>
@@ -362,6 +452,7 @@ export function MockStudio({
               <button
                 type="button"
                 className="btn primary"
+                disabled={availableDrillCount === 0}
                 onClick={() => startMock("custom")}
               >
                 <Play size={15} /> Start Mock
@@ -414,11 +505,17 @@ export function MockStudio({
       )}
 
       {stage === "setup" && (
-        <AiGeneratorView
-          plan={plan}
-          save={save}
-          reviewOverrides={reviewOverrides}
-        />
+        <>
+          <AiGeneratorView
+            plan={plan}
+            save={save}
+            reviewOverrides={reviewOverrides}
+          />
+          <BanditOutcomeCard
+            logs={plan.banditLogs ?? []}
+            onClear={() => save({ ...plan, banditLogs: [] })}
+          />
+        </>
       )}
 
       {stage === "active" && currentQ && (
@@ -787,6 +884,12 @@ export function MockStudio({
                         className="btn"
                         onClick={() => {
                           setRevisionApplied(false);
+                          setRevisionSource({
+                            topic: q.topic,
+                            subject: q.subject,
+                            sourceQuestionId: q.id,
+                            reason: reason || undefined,
+                          });
                           setRevisionPreview(
                             previewRevisionSchedule(plan, {
                               topic: q.topic,
@@ -814,6 +917,18 @@ export function MockStudio({
                               ...prev,
                               [q.id]: exp,
                             }));
+                            const outcome = createBanditOutcome({
+                              id: uid(),
+                              subject: q.subject,
+                              topic: q.topic,
+                              sourceQuestionId: q.id,
+                              mistakeReason: reason || undefined,
+                              actionChosen: "worked-example",
+                            });
+                            save({
+                              ...plan,
+                              banditLogs: [...(plan.banditLogs ?? []), outcome],
+                            });
                           }}
                         >
                           Explain my mistake
@@ -1040,7 +1155,28 @@ export function MockStudio({
                     type="button"
                     className="btn primary"
                     onClick={() => {
-                      save(applyRevisionBlock(plan, revisionPreview));
+                      if (revisionApplied) return;
+                      const updated = applyRevisionBlock(plan, revisionPreview);
+                      const outcome = createBanditOutcome({
+                        id: uid(),
+                        subject:
+                          revisionSource?.subject ??
+                          revisionPreview.slot?.title ??
+                          "Revision",
+                        topic:
+                          revisionSource?.topic ??
+                          revisionPreview.slot?.title ??
+                          "Revision",
+                        sourceQuestionId:
+                          revisionSource?.sourceQuestionId ??
+                          "revision-schedule",
+                        mistakeReason: revisionSource?.reason,
+                        actionChosen: "delayed-retry",
+                      });
+                      save({
+                        ...updated,
+                        banditLogs: [...(updated.banditLogs ?? []), outcome],
+                      });
                       setRevisionApplied(true);
                     }}
                   >
@@ -1085,8 +1221,81 @@ export function MockStudio({
               <RotateCcw size={15} /> New Mock
             </button>
           </div>
+
+          <BanditOutcomeCard
+            logs={plan.banditLogs ?? []}
+            onClear={() => save({ ...plan, banditLogs: [] })}
+          />
         </div>
       )}
     </section>
+  );
+}
+
+function BanditOutcomeCard({
+  logs,
+  onClear,
+}: {
+  logs: NonNullable<Plan["banditLogs"]>;
+  onClear: () => void;
+}) {
+  const summary = summarizeBanditOutcomes(logs);
+
+  function exportLogs() {
+    const blob = new Blob([JSON.stringify(logs, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "gate-da-practice-outcomes.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="studio-card" style={{ marginTop: "0.9rem" }}>
+      <div className="rec-item-top">
+        <h3>Local Practice Outcome Log (Baseline)</h3>
+        <span className="pill">{summary.total} logged</span>
+      </div>
+      <p className="muted" style={{ marginBottom: "0.5rem" }}>
+        Local baseline outcome logging only (not a trained RL policy). Records
+        which activity you chose and whether a fresh follow-up was answered
+        correctly.
+      </p>
+      <div className="q-meta" style={{ marginBottom: "0.6rem" }}>
+        <span className="pill">Resolved: {summary.resolved}</span>
+        <span className="pill">Pending: {summary.pending}</span>
+        {summary.byAction
+          .filter((a) => a.count > 0)
+          .map((a) => (
+            <span key={a.action} className="pill">
+              {a.action}: {a.count}
+              {a.avgReward !== null
+                ? ` (avg reward ${a.avgReward.toFixed(2)})`
+                : ""}
+            </span>
+          ))}
+      </div>
+      <div className="studio-actions">
+        <button
+          type="button"
+          className="btn"
+          onClick={exportLogs}
+          disabled={logs.length === 0}
+        >
+          Export Outcomes (JSON)
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={onClear}
+          disabled={logs.length === 0}
+        >
+          Clear Practice Outcomes
+        </button>
+      </div>
+    </div>
   );
 }

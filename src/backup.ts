@@ -116,6 +116,26 @@ const tutorReviewRecord = z
     reviewedAt: z.string().date(),
   })
   .strict();
+const banditOutcome = z
+  .object({
+    id,
+    timestamp: z.string().datetime(),
+    subject: z.string().min(1).max(120),
+    topic: z.string().min(1).max(120),
+    sourceQuestionId: z.string().min(1).max(80),
+    mistakeReason: mistakeReason.optional(),
+    actionChosen: z.enum([
+      "worked-example",
+      "easier-drill",
+      "fresh-followup",
+      "delayed-retry",
+    ]),
+    policyMode: z.literal("baseline-rule"),
+    followUpQuestionId: z.string().min(1).max(80).optional(),
+    followUpCorrect: z.boolean().nullable(),
+    reward: z.number().min(0).max(1).nullable(),
+  })
+  .strict();
 const hours = z.number().int().min(30).max(960).multipleOf(30);
 const goal = z.number().int().min(1).max(100);
 const unique = (items: { id: string }[]) =>
@@ -155,6 +175,7 @@ const schema = z
         mockStudioAttempts: z.array(mockStudioAttempt).refine(unique).optional(),
         generatedQuestions: z.array(generatedDraft).refine(unique).optional(),
         tutorReviews: z.record(z.string().min(1).max(80), tutorReviewRecord).optional(),
+        banditLogs: z.array(banditOutcome).refine(unique).optional(),
       })
       .strict()
       .refine((p) => p.goal < p.stretch),

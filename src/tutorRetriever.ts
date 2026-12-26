@@ -1,5 +1,5 @@
 import { type MockQuestion } from "./questionTypes.ts";
-import { TUTOR_NOTES, type TutorNote } from "./tutorNotes.ts";
+import { TUTOR_NOTES, type ReviewStatus, type TutorNote } from "./tutorNotes.ts";
 
 export interface RetrievedNote {
   note: TutorNote;
@@ -15,6 +15,7 @@ export interface RetrievalResult {
 export function retrieveTutorNotes(
   question: MockQuestion,
   notesPool: TutorNote[] = TUTOR_NOTES,
+  reviewOverrides?: Record<string, ReviewStatus>,
 ): RetrievalResult {
   // Strictly exclude Papers A, B, C so unseen full-paper questions stay unseen.
   if (
@@ -41,6 +42,8 @@ export function retrieveTutorNotes(
 
   const scored: RetrievedNote[] = [];
   for (const note of notesPool) {
+    const status = reviewOverrides?.[note.id] ?? note.reviewStatus;
+    if (status === "draft") continue;
     let score = 0;
     if (note.drillQuestionId === question.id) score += 100;
     if (note.topic.toLowerCase() === question.topic.toLowerCase()) score += 20;

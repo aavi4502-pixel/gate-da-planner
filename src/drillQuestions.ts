@@ -1,4 +1,5 @@
 import { type MockQuestion } from "./questionTypes.ts";
+import { ADDITIONAL_DRILL_QUESTIONS } from "./drillQuestionsAdditional.ts";
 
 export const DRILL_BANK: MockQuestion[] = [
   // Probability & Statistics (Beginner -> Worked -> Follow-up)
@@ -312,4 +313,5 @@ export const DRILL_BANK: MockQuestion[] = [
     tolerance: 0.01,
     explanation: "√(12² + 5²) = √169 = 13.",
   },
+  ...ADDITIONAL_DRILL_QUESTIONS,
 ];

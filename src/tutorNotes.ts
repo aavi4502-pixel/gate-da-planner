@@ -1,4 +1,5 @@
 import { type MockSubject } from "./questionTypes.ts";
+import { ADDITIONAL_TUTOR_NOTES } from "./tutorNotesAdditional.ts";
 
 export type ReviewStatus = "draft" | "reviewed";
 
@@ -37,6 +38,7 @@ export interface TutorNote {
 }
 
 export const TUTOR_NOTES: TutorNote[] = [
+  ...ADDITIONAL_TUTOR_NOTES,
   {
     id: "note-ps-1",
     drillQuestionId: "drill-ps-1",

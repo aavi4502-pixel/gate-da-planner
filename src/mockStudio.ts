@@ -2,6 +2,7 @@ import {
   DRILL_BANK,
   FULL_PAPERS,
   type Difficulty,
+  type DrillLevel,
   type MockQuestion,
   type PaperId,
 } from "./mockQuestions.ts";
@@ -38,6 +39,7 @@ export const FULL_MOCK_BLUEPRINT: MockBlueprint = {
 
 export type MockMode = "custom" | "full-blueprint" | "revision";
 export type DifficultySetting = Difficulty | "adaptive";
+export type StageFilter = "all" | DrillLevel;
 export type MistakeReason =
   | "concept-gap"
   | "calculation-error"
@@ -303,18 +305,47 @@ function takeUnique(
   return picked;
 }
 
-export function countAvailableDrillQuestions(options: {
+const STAGE_ORDER: Record<DrillLevel, number> = {
+  beginner: 0,
+  worked: 1,
+  followup: 2,
+};
+
+function filterDrillPool(options: {
   subject: string;
+  topic?: string;
   difficulty: DifficultySetting;
-}): number {
+  stage?: StageFilter;
+}): MockQuestion[] {
   let pool = [...DRILL_BANK];
   if (options.subject !== "Mixed") {
     pool = pool.filter((q) => q.subject === options.subject);
   }
+  if (options.topic && options.topic !== "All") {
+    pool = pool.filter((q) => q.topic === options.topic);
+  }
   if (options.difficulty !== "adaptive") {
     pool = pool.filter((q) => q.difficulty === options.difficulty);
   }
-  return pool.length;
+  if (options.stage && options.stage !== "all") {
+    pool = pool.filter((q) => q.drillLevel === options.stage);
+  } else {
+    pool.sort(
+      (a, b) =>
+        STAGE_ORDER[a.drillLevel ?? "followup"] -
+        STAGE_ORDER[b.drillLevel ?? "followup"],
+    );
+  }
+  return pool;
+}
+
+export function countAvailableDrillQuestions(options: {
+  subject: string;
+  topic?: string;
+  difficulty: DifficultySetting;
+  stage?: StageFilter;
+}): number {
+  return filterDrillPool(options).length;
 }
 
 export function selectFreshDrillQuestion(options: {
@@ -336,7 +367,9 @@ export function selectFreshDrillQuestion(options: {
 
 export function selectQuestions(options: {
   subject: string;
+  topic?: string;
   difficulty: DifficultySetting;
+  stage?: StageFilter;
   count: number;
   mode: MockMode;
   paperId?: PaperId;
@@ -389,25 +422,20 @@ export function selectQuestions(options: {
 
   // Ordinary practice and weak-topic revision draw strictly from DRILL_BANK
   // so unseen full-paper questions (Papers A, B, C) are preserved.
-  let pool = [...DRILL_BANK];
+  let pool: MockQuestion[];
 
   if (options.mode === "revision" && options.weakestTopic) {
+    pool = [...DRILL_BANK];
     const weak = pool.filter((q) => q.topic === options.weakestTopic);
     const others = pool.filter((q) => q.topic !== options.weakestTopic);
     pool = [...weak, ...others];
-  } else if (options.subject !== "Mixed") {
-    pool = pool.filter((q) => q.subject === options.subject);
-  }
-
-  if (options.difficulty !== "adaptive") {
-    const matched = pool.filter((q) => q.difficulty === options.difficulty);
-    if (matched.length > 0) {
-      pool = matched;
-    }
-  }
-
-  if (pool.length === 0) {
-    pool = [...DRILL_BANK];
+  } else {
+    pool = filterDrillPool({
+      subject: options.subject,
+      topic: options.topic,
+      difficulty: options.difficulty,
+      stage: options.stage,
+    });
   }
 
   return takeUnique(pool, Math.min(options.count, pool.length), seen);

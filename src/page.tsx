@@ -6,6 +6,7 @@ import { StudyRecommendations } from "./StudyRecommendationsView";
 import { WeeklyAdaptiveView } from "./WeeklyAdaptiveView";
 import { WeeklyProgressReviewView } from "./WeeklyProgressReviewView";
 import { MonthlyProgressView } from "./MonthlyProgressView";
+import { StudyStreakView } from "./StudyStreakView";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -484,6 +485,7 @@ export default function Desk() {
               </div>
             )}
             <StudyRecommendations plan={plan} today={today} save={save} />
+            {page === 0 && <StudyStreakView plan={plan} today={today} />}
             {page === 0 && <MonthlyProgressView plan={plan} today={today} />}
             {page === 1 && (
               <>

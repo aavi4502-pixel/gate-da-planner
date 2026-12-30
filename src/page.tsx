@@ -2,6 +2,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { MockStudio } from "./MockStudioView";
 import { MockAnalytics } from "./MockAnalyticsView";
+import { LearningOutcomes } from "./LearningOutcomesView";
+import { ExperimentMode } from "./ExperimentModeView";
 import { StudyRecommendations } from "./StudyRecommendationsView";
 import { WeeklyAdaptiveView } from "./WeeklyAdaptiveView";
 import { WeeklyProgressReviewView } from "./WeeklyProgressReviewView";
@@ -143,6 +145,12 @@ export default function Desk() {
   const [modal, open] = useState<Modal | null>(null);
   const [revisionReq, setRevisionReq] = useState<{
     topic: string;
+    subject?: string;
+    sourceQuestionId?: string;
+    followUpQuestionId?: string;
+    interventionId?: string;
+    experimentId?: string;
+    reliableTiming?: boolean;
     nonce: number;
   } | null>(null);
   useEffect(() => {
@@ -537,6 +545,15 @@ export default function Desk() {
                 setRevisionReq({ topic, nonce: Date.now() })
               }
             />
+            <ExperimentMode
+              plan={plan}
+              today={today}
+              save={save}
+              onLaunchFollowUp={(req) =>
+                setRevisionReq({ ...req, nonce: Date.now() })
+              }
+            />
+            <LearningOutcomes plan={plan} today={today} save={save} />
           </>
         )}
         {page > 2 && <Scores {...props} mock={page === 4} />}
@@ -563,6 +580,11 @@ export default function Desk() {
           {...props}
           modal={modal}
           close={() => open(null)}
+          onStartDelayedRetry={(retry) => {
+            setRevisionReq({ ...retry, nonce: Date.now() });
+            location.hash = "#mocks";
+            go(4);
+          }}
           key={modal.kind}
         />
       )}

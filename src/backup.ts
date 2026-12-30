@@ -6,6 +6,11 @@ import { MOCK_SUBJECTS } from "./questionTypes.ts";
 const id = z.string().regex(/^[A-Za-z0-9-]{1,80}$/);
 const date = z.string().date();
 const topic = z.string().refine((value) => !!findTopic(value));
+const interventionIdSchema = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[A-Za-z0-9_-]+$/);
 const slot = z
   .object({
     id,
@@ -14,6 +19,11 @@ const slot = z
     minutes: z.number().int().positive().max(1440),
     links: z.array(topic).max(3),
     checked: z.boolean().optional(),
+    interventionId: interventionIdSchema.optional(),
+    experimentId: interventionIdSchema.optional(),
+    retryTopic: z.string().min(1).max(120).optional(),
+    retrySubject: z.string().min(1).max(120).optional(),
+    sourceQuestionId: z.string().min(1).max(80).optional(),
   })
   .strict();
 const entry = z
@@ -119,7 +129,10 @@ const tutorReviewRecord = z
 const banditOutcome = z
   .object({
     id,
+    interventionId: interventionIdSchema.optional(),
+    attributionStatus: z.enum(["linked", "unlinked", "legacy"]).optional(),
     timestamp: z.string().datetime(),
+    followUpTimestamp: z.string().datetime().optional(),
     subject: z.string().min(1).max(120),
     topic: z.string().min(1).max(120),
     sourceQuestionId: z.string().min(1).max(80),
@@ -134,6 +147,34 @@ const banditOutcome = z
     followUpQuestionId: z.string().min(1).max(80).optional(),
     followUpCorrect: z.boolean().nullable(),
     reward: z.number().min(0).max(1).nullable(),
+  })
+  .strict();
+const experimentOutcome = z
+  .object({
+    id,
+    experimentId: interventionIdSchema,
+    interventionId: interventionIdSchema,
+    seed: z.string().min(1).max(80),
+    trialIndex: z.number().int().min(0),
+    subject: z.string().min(1).max(120),
+    topic: z.string().min(1).max(120),
+    selectedActivity: z.enum([
+      "worked-example",
+      "easier-drill",
+      "delayed-retry",
+    ]),
+    policyMode: z.literal("baseline-rule"),
+    assignmentMode: z.literal("balanced-seeded"),
+    attributionStatus: z.enum(["linked", "unlinked"]),
+    baselineRecentAccuracy: z.number().min(0).max(100).nullable(),
+    baselineAttemptCount: z.number().int().min(0),
+    sourceQuestionId: z.string().min(1).max(80),
+    followUpQuestionId: z.string().min(1).max(80),
+    timestamp: z.string().datetime(),
+    isFreshFollowUp: z.boolean(),
+    followUpCorrect: z.boolean().nullable(),
+    followUpTimestamp: z.string().datetime().optional(),
+    responseTimeSeconds: z.number().min(0).nullable(),
   })
   .strict();
 const hours = z.number().int().min(30).max(960).multipleOf(30);
@@ -176,6 +217,7 @@ const schema = z
         generatedQuestions: z.array(generatedDraft).refine(unique).optional(),
         tutorReviews: z.record(z.string().min(1).max(80), tutorReviewRecord).optional(),
         banditLogs: z.array(banditOutcome).refine(unique).optional(),
+        experimentLogs: z.array(experimentOutcome).refine(unique).optional(),
       })
       .strict()
       .refine((p) => p.goal < p.stretch),

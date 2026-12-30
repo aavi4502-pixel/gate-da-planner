@@ -48,6 +48,12 @@ type Props = {
   modal: Modal;
   open: (m: Modal) => void;
   close: () => void;
+  onStartDelayedRetry?: (retry: {
+    topic: string;
+    subject?: string;
+    sourceQuestionId?: string;
+    interventionId?: string;
+  }) => void;
 };
 const uid = () => crypto.randomUUID();
 export function StudyDialog(p: Props) {
@@ -780,6 +786,7 @@ function Focus({
   close,
   today,
   open,
+  onStartDelayedRetry,
 }: Props & { data: Extract<Modal, { kind: "focus" }> }) {
   const { date, slot: s, slots } = data;
   const [end, setEnd] = useState(0),
@@ -871,6 +878,25 @@ function Focus({
             </button>
           </div>
           <small>Keep this session open while timing.</small>
+        </div>
+      )}
+      {(s.interventionId || s.retryTopic) && onStartDelayedRetry && (
+        <div className="formEnd">
+          <button
+            className="btn primary"
+            onClick={() => {
+              onStartDelayedRetry({
+                topic: s.retryTopic ?? s.title.replace(/^Revise\s+/i, ""),
+                subject: s.retrySubject,
+                sourceQuestionId: s.sourceQuestionId,
+                interventionId: s.interventionId,
+              });
+              close();
+            }}
+          >
+            <Play size={16} />
+            Start Scheduled Retry
+          </button>
         </div>
       )}
       {date === today && (

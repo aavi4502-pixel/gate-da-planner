@@ -21,6 +21,9 @@ export function previewRevisionSchedule(
     reason?: MistakeReason;
     today: string;
     minutes?: number;
+    interventionId?: string;
+    experimentId?: string;
+    sourceQuestionId?: string;
   },
 ): RevisionSchedulePreview {
   const requested = options.minutes ?? 30;
@@ -55,6 +58,17 @@ export function previewRevisionSchedule(
           title: `Revise ${options.topic}${reasonLabel}`.slice(0, 300),
           minutes: alloc,
           links: [],
+          ...(options.interventionId
+            ? { interventionId: options.interventionId }
+            : {}),
+          ...(options.experimentId
+            ? { experimentId: options.experimentId }
+            : {}),
+          retryTopic: options.topic,
+          retrySubject: options.subject,
+          ...(options.sourceQuestionId
+            ? { sourceQuestionId: options.sourceQuestionId }
+            : {}),
         },
       };
     }
@@ -90,4 +104,47 @@ export function applyRevisionBlock(
       [preview.targetDate]: next,
     },
   };
+}
+
+export interface ScheduledDelayedRetry {
+  date: string;
+  slotId: string;
+  title: string;
+  minutes: number;
+  interventionId: string;
+  topic: string;
+  subject?: string;
+  sourceQuestionId?: string;
+}
+
+export function listScheduledDelayedRetries(plan: Plan): ScheduledDelayedRetry[] {
+  const pendingIds = new Set(
+    (plan.banditLogs ?? [])
+      .filter(
+        (b) =>
+          b.actionChosen === "delayed-retry" &&
+          b.attributionStatus === "linked" &&
+          typeof b.interventionId === "string" &&
+          b.followUpCorrect === null,
+      )
+      .map((b) => b.interventionId as string),
+  );
+  const results: ScheduledDelayedRetry[] = [];
+  for (const date of Object.keys(plan.sessions).sort()) {
+    for (const s of plan.sessions[date] ?? []) {
+      if (s.interventionId && pendingIds.has(s.interventionId)) {
+        results.push({
+          date,
+          slotId: s.id,
+          title: s.title,
+          minutes: s.minutes,
+          interventionId: s.interventionId,
+          topic: s.retryTopic ?? s.title.replace(/^Revise\s+/i, ""),
+          subject: s.retrySubject,
+          sourceQuestionId: s.sourceQuestionId,
+        });
+      }
+    }
+  }
+  return results;
 }

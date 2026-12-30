@@ -36,6 +36,7 @@ import {
 } from "./mockStudio";
 import {
   applyRevisionBlock,
+  listScheduledDelayedRetries,
   previewRevisionSchedule,
   type RevisionSchedulePreview,
 } from "./mockRevisionScheduler";
@@ -44,10 +45,20 @@ import { TUTOR_NOTES, type ReviewStatus, type TutorNote } from "./tutorNotes";
 import { retrieveTutorNotes } from "./tutorRetriever";
 import { AiGeneratorView } from "./AiGeneratorView";
 import {
+  attachFollowUpToIntervention,
   createBanditOutcome,
   resolveFollowUpOutcome,
   summarizeBanditOutcomes,
 } from "./banditLogger";
+import {
+  EMPTY_QUESTION_TIMER,
+  finalizeQuestionResponseTime,
+  pauseQuestionTimer,
+  type QuestionResponseTimerState,
+  resolveExperimentOutcome,
+  resumeQuestionTimer,
+  startQuestionTimer,
+} from "./experimentMode";
 
 type StudioStage = "setup" | "active" | "review" | "result";
 
@@ -68,7 +79,16 @@ export function MockStudio({
   today: string;
   save: (next: Plan) => void;
   onPrefillMock: (attempt: MockAttemptRecord) => void;
-  externalRevision?: { topic: string; nonce: number } | null;
+  externalRevision?: {
+    topic: string;
+    subject?: string;
+    sourceQuestionId?: string;
+    followUpQuestionId?: string;
+    interventionId?: string;
+    experimentId?: string;
+    reliableTiming?: boolean;
+    nonce: number;
+  } | null;
 }) {
   const attempts = plan.mockStudioAttempts ?? [];
   const latestWeakest =
@@ -91,8 +111,19 @@ export function MockStudio({
     subject: string;
     sourceQuestionId: string;
     reason?: MistakeReason;
+    interventionId?: string;
   } | null>(null);
   const [revisionApplied, setRevisionApplied] = useState(false);
+  const [activeInterventions, setActiveInterventions] = useState<
+    Record<string, string>
+  >({});
+  const [pendingFollowUpInterventionId, setPendingFollowUpInterventionId] =
+    useState<string | null>(null);
+  const [pendingExperimentLink, setPendingExperimentLink] = useState<{
+    interventionId: string;
+    followUpQuestionId: string;
+    reliableTiming: boolean;
+  } | null>(null);
   const [tutorExplanations, setTutorExplanations] = useState<
     Record<string, TutorExplanation>
   >({});
@@ -132,10 +163,17 @@ export function MockStudio({
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [result, setResult] = useState<MockAttemptRecord | null>(null);
   const submittedRef = useRef(false);
+  const questionTimerRef = useRef<QuestionResponseTimerState>(
+    EMPTY_QUESTION_TIMER,
+  );
 
   useEffect(() => {
     if (externalRevision) {
-      startMock("revision", externalRevision.topic);
+      if (externalRevision.interventionId || externalRevision.sourceQuestionId) {
+        startScheduledRetry(externalRevision);
+      } else {
+        startMock("revision", externalRevision.topic);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalRevision?.nonce]);
@@ -152,6 +190,34 @@ export function MockStudio({
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, remainingSeconds]);
+
+  useEffect(() => {
+    const activeQ = questions[currentIndex];
+    if (
+      stage === "active" &&
+      activeQ &&
+      pendingExperimentLink &&
+      pendingExperimentLink.reliableTiming &&
+      activeQ.id === pendingExperimentLink.followUpQuestionId
+    ) {
+      questionTimerRef.current = resumeQuestionTimer(
+        questionTimerRef.current,
+        activeQ.id,
+        Date.now(),
+      );
+      return () => {
+        questionTimerRef.current = pauseQuestionTimer(
+          questionTimerRef.current,
+          Date.now(),
+        );
+      };
+    } else {
+      questionTimerRef.current = pauseQuestionTimer(
+        questionTimerRef.current,
+        Date.now(),
+      );
+    }
+  }, [stage, currentIndex, questions, pendingExperimentLink]);
 
   function startMock(chosenMode: MockMode, topicOverride?: string | null) {
     const isFull = chosenMode === "full-blueprint";
@@ -183,6 +249,113 @@ export function MockStudio({
     setResult(null);
     setRevisionPreview(null);
     setRevisionApplied(false);
+    setActiveInterventions({});
+    setPendingFollowUpInterventionId(null);
+    setTutorExplanations({});
+    setOpenNote(null);
+    submittedRef.current = false;
+    setStage("active");
+  }
+
+  function startScheduledRetry(retry: {
+    topic: string;
+    subject?: string;
+    sourceQuestionId?: string;
+    followUpQuestionId?: string;
+    interventionId?: string;
+    experimentId?: string;
+    reliableTiming?: boolean;
+  }) {
+    if (retry.followUpQuestionId && retry.interventionId) {
+      const exactFollowUp = DRILL_BANK.find(
+        (q) => q.id === retry.followUpQuestionId,
+      );
+      if (exactFollowUp) {
+        const reliable = retry.reliableTiming !== false;
+        setPendingExperimentLink({
+          interventionId: retry.interventionId,
+          followUpQuestionId: exactFollowUp.id,
+          reliableTiming: reliable,
+        });
+        questionTimerRef.current = reliable
+          ? startQuestionTimer(exactFollowUp.id, Date.now())
+          : EMPTY_QUESTION_TIMER;
+        setPendingFollowUpInterventionId(null);
+        setActivePaperId("drill");
+        setMode("revision");
+        setDurationMinutes(15);
+        setQuestions([exactFollowUp]);
+        setAnswers({});
+        setMarked({});
+        setCurrentIndex(0);
+        setRemainingSeconds(15 * 60);
+        setResult(null);
+        setRevisionPreview(null);
+        setRevisionApplied(false);
+        setTutorExplanations({});
+        setOpenNote(null);
+        submittedRef.current = false;
+        setStage("active");
+        return;
+      }
+    }
+    const exclude = new Set<string>(
+      retry.sourceQuestionId ? [retry.sourceQuestionId] : [],
+    );
+    const fresh = selectFreshDrillQuestion({
+      topic: retry.topic,
+      subject: retry.subject,
+      excludeIds: exclude,
+    });
+    if (!fresh) return;
+    const existingLogs = plan.banditLogs ?? [];
+    const hasValidPendingIntervention =
+      typeof retry.interventionId === "string" &&
+      existingLogs.some(
+        (b) =>
+          b.interventionId === retry.interventionId &&
+          b.attributionStatus === "linked" &&
+          b.actionChosen === "delayed-retry" &&
+          !b.followUpQuestionId &&
+          b.followUpCorrect === null,
+      );
+
+    if (hasValidPendingIntervention && retry.interventionId) {
+      save({
+        ...plan,
+        banditLogs: attachFollowUpToIntervention(existingLogs, {
+          interventionId: retry.interventionId,
+          followUpQuestionId: fresh.id,
+        }),
+      });
+      setPendingFollowUpInterventionId(retry.interventionId);
+    } else {
+      const unlinkedOutcome = createBanditOutcome({
+        id: uid(),
+        attributionStatus: "unlinked",
+        subject: retry.subject ?? fresh.subject,
+        topic: retry.topic,
+        sourceQuestionId: retry.sourceQuestionId ?? fresh.id,
+        actionChosen: "fresh-followup",
+        followUpQuestionId: fresh.id,
+      });
+      save({
+        ...plan,
+        banditLogs: [...existingLogs, unlinkedOutcome],
+      });
+      setPendingFollowUpInterventionId(null);
+    }
+    setActivePaperId("drill");
+    setMode("revision");
+    setDurationMinutes(15);
+    setQuestions([fresh]);
+    setAnswers({});
+    setMarked({});
+    setCurrentIndex(0);
+    setRemainingSeconds(15 * 60);
+    setResult(null);
+    setRevisionPreview(null);
+    setRevisionApplied(false);
     setTutorExplanations({});
     setOpenNote(null);
     submittedRef.current = false;
@@ -197,21 +370,46 @@ export function MockStudio({
       excludeIds: exclude,
     });
     if (!fresh) return;
-    const outcome = createBanditOutcome({
-      id: uid(),
-      subject: q.subject,
-      topic: q.topic,
-      sourceQuestionId: q.id,
-      mistakeReason: result?.mistakeReasons?.[q.id],
-      actionChosen: "fresh-followup",
-      followUpQuestionId: fresh.id,
-    });
-    save({
-      ...plan,
-      banditLogs: [...(plan.banditLogs ?? []), outcome],
-    });
+    const existingLogs = plan.banditLogs ?? [];
+    const linkedInterventionId = activeInterventions[q.id];
+    const hasPendingLink =
+      typeof linkedInterventionId === "string" &&
+      existingLogs.some(
+        (b) =>
+          b.interventionId === linkedInterventionId &&
+          !b.followUpQuestionId &&
+          b.followUpCorrect === null,
+      );
+
+    if (hasPendingLink && linkedInterventionId) {
+      save({
+        ...plan,
+        banditLogs: attachFollowUpToIntervention(existingLogs, {
+          interventionId: linkedInterventionId,
+          followUpQuestionId: fresh.id,
+        }),
+      });
+      setPendingFollowUpInterventionId(linkedInterventionId);
+    } else {
+      const unlinkedOutcome = createBanditOutcome({
+        id: uid(),
+        attributionStatus: "unlinked",
+        subject: q.subject,
+        topic: q.topic,
+        sourceQuestionId: q.id,
+        mistakeReason: result?.mistakeReasons?.[q.id],
+        actionChosen: "fresh-followup",
+        followUpQuestionId: fresh.id,
+      });
+      save({
+        ...plan,
+        banditLogs: [...existingLogs, unlinkedOutcome],
+      });
+      setPendingFollowUpInterventionId(null);
+    }
     setActivePaperId("drill");
     setMode("revision");
+    setDurationMinutes(15);
     setQuestions([fresh]);
     setAnswers({});
     setMarked({});
@@ -220,6 +418,8 @@ export function MockStudio({
     setResult(null);
     setRevisionPreview(null);
     setRevisionApplied(false);
+    setActiveInterventions({});
+    setPendingFollowUpInterventionId(null);
     setTutorExplanations({});
     setOpenNote(null);
     submittedRef.current = false;
@@ -281,21 +481,55 @@ export function MockStudio({
       existingLogs.some(
         (b) =>
           b.followUpQuestionId === questions[0].id &&
-          b.followUpCorrect === null,
+          b.followUpCorrect === null &&
+          (!pendingFollowUpInterventionId ||
+            b.interventionId === pendingFollowUpInterventionId),
       )
         ? resolveFollowUpOutcome(
             existingLogs,
             questions[0].id,
             evaluated.correctCount === 1,
+            {
+              interventionId: pendingFollowUpInterventionId ?? undefined,
+            },
           )
         : existingLogs;
+
+    const existingExperimentLogs = plan.experimentLogs ?? [];
+    const followUpQ = questions[0];
+    const measuredResponseTime =
+      questions.length === 1 &&
+      pendingExperimentLink &&
+      pendingExperimentLink.reliableTiming &&
+      pendingExperimentLink.followUpQuestionId === followUpQ.id
+        ? finalizeQuestionResponseTime(questionTimerRef.current, {
+            questionId: followUpQ.id,
+            isAnswered: isAnswered(answers[followUpQ.id]),
+            nowMs: Date.now(),
+          })
+        : null;
+    const nextExperimentLogs =
+      questions.length === 1 &&
+      pendingExperimentLink &&
+      pendingExperimentLink.followUpQuestionId === followUpQ.id
+        ? resolveExperimentOutcome(existingExperimentLogs, {
+            interventionId: pendingExperimentLink.interventionId,
+            followUpQuestionId: followUpQ.id,
+            isCorrect: evaluated.correctCount === 1,
+            responseTimeSeconds: measuredResponseTime,
+          })
+        : existingExperimentLogs;
 
     save({
       ...plan,
       mockStudioAttempts: nextAttempts,
       mocks: nextMocks,
       banditLogs: nextBanditLogs,
+      experimentLogs: nextExperimentLogs,
     });
+    questionTimerRef.current = EMPTY_QUESTION_TIMER;
+    setPendingFollowUpInterventionId(null);
+    setPendingExperimentLink(null);
     setResult(evaluated);
     setStage("result");
   }
@@ -506,6 +740,46 @@ export function MockStudio({
 
       {stage === "setup" && (
         <>
+          {listScheduledDelayedRetries(plan).length > 0 && (
+            <div className="studio-card" style={{ marginBottom: "0.9rem" }}>
+              <div className="rec-item-top">
+                <h3>Scheduled Delayed Retries</h3>
+                <span className="pill">
+                  {listScheduledDelayedRetries(plan).length} pending
+                </span>
+              </div>
+              <p className="muted" style={{ marginBottom: "0.5rem" }}>
+                Persisted retry tasks linked to your scheduled sessions. Opening
+                one runs a fresh follow-up drill and attributes the result to
+                Delayed Retry.
+              </p>
+              <div className="q-meta" style={{ flexDirection: "column", alignItems: "stretch", gap: "0.45rem" }}>
+                {listScheduledDelayedRetries(plan).map((r) => (
+                  <div
+                    key={r.interventionId}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span>
+                      <strong>{r.title}</strong> ({r.date} · {r.minutes}m)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => startScheduledRetry(r)}
+                    >
+                      Start Scheduled Retry
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <AiGeneratorView
             plan={plan}
             save={save}
@@ -884,11 +1158,13 @@ export function MockStudio({
                         className="btn"
                         onClick={() => {
                           setRevisionApplied(false);
+                          const pendingInterventionId = uid();
                           setRevisionSource({
                             topic: q.topic,
                             subject: q.subject,
                             sourceQuestionId: q.id,
                             reason: reason || undefined,
+                            interventionId: pendingInterventionId,
                           });
                           setRevisionPreview(
                             previewRevisionSchedule(plan, {
@@ -896,6 +1172,8 @@ export function MockStudio({
                               subject: q.subject,
                               reason: reason || undefined,
                               today,
+                              interventionId: pendingInterventionId,
+                              sourceQuestionId: q.id,
                             }),
                           );
                         }}
@@ -917,8 +1195,11 @@ export function MockStudio({
                               ...prev,
                               [q.id]: exp,
                             }));
+                            const interventionId = uid();
                             const outcome = createBanditOutcome({
                               id: uid(),
+                              interventionId,
+                              attributionStatus: "linked",
                               subject: q.subject,
                               topic: q.topic,
                               sourceQuestionId: q.id,
@@ -929,6 +1210,10 @@ export function MockStudio({
                               ...plan,
                               banditLogs: [...(plan.banditLogs ?? []), outcome],
                             });
+                            setActiveInterventions((prev) => ({
+                              ...prev,
+                              [q.id]: interventionId,
+                            }));
                           }}
                         >
                           Explain my mistake
@@ -1157,8 +1442,14 @@ export function MockStudio({
                     onClick={() => {
                       if (revisionApplied) return;
                       const updated = applyRevisionBlock(plan, revisionPreview);
+                      const interventionId =
+                        revisionPreview.slot?.interventionId ??
+                        revisionSource?.interventionId ??
+                        uid();
                       const outcome = createBanditOutcome({
                         id: uid(),
+                        interventionId,
+                        attributionStatus: "linked",
                         subject:
                           revisionSource?.subject ??
                           revisionPreview.slot?.title ??
@@ -1177,6 +1468,13 @@ export function MockStudio({
                         ...updated,
                         banditLogs: [...(updated.banditLogs ?? []), outcome],
                       });
+                      if (revisionSource?.sourceQuestionId) {
+                        const sourceId = revisionSource.sourceQuestionId;
+                        setActiveInterventions((prev) => ({
+                          ...prev,
+                          [sourceId]: interventionId,
+                        }));
+                      }
                       setRevisionApplied(true);
                     }}
                   >
@@ -1240,6 +1538,7 @@ function BanditOutcomeCard({
   onClear: () => void;
 }) {
   const summary = summarizeBanditOutcomes(logs);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   function exportLogs() {
     const blob = new Blob([JSON.stringify(logs, null, 2)], {
@@ -1287,14 +1586,36 @@ function BanditOutcomeCard({
         >
           Export Outcomes (JSON)
         </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={onClear}
-          disabled={logs.length === 0}
-        >
-          Clear Practice Outcomes
-        </button>
+        {!confirmClear ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setConfirmClear(true)}
+            disabled={logs.length === 0}
+          >
+            Clear Practice Outcomes
+          </button>
+        ) : (
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                onClear();
+                setConfirmClear(false);
+              }}
+            >
+              Confirm Clear
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setConfirmClear(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

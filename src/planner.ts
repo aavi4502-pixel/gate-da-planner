@@ -24,6 +24,11 @@ export type Slot = {
   minutes: number;
   links: string[];
   checked?: boolean;
+  interventionId?: string;
+  experimentId?: string;
+  retryTopic?: string;
+  retrySubject?: string;
+  sourceQuestionId?: string;
 };
 export type Entry = {
   id: string;
@@ -42,6 +47,7 @@ import { type MockAttemptRecord } from "./mockStudio.ts";
 import { type GeneratedDraftRecord } from "./aiQuestionGenerator.ts";
 import { type TutorReviewRecord } from "./tutorNotes.ts";
 import { type BanditOutcomeRecord } from "./banditLogger.ts";
+import { type ExperimentOutcomeRecord } from "./experimentMode.ts";
 export type Plan = {
   name: string;
   weekend: number | null;
@@ -63,6 +69,7 @@ export type Plan = {
   generatedQuestions?: GeneratedDraftRecord[];
   tutorReviews?: Record<string, TutorReviewRecord>;
   banditLogs?: BanditOutcomeRecord[];
+  experimentLogs?: ExperimentOutcomeRecord[];
 };
 export const initial: Plan = {
   name: "",
@@ -85,6 +92,7 @@ export const initial: Plan = {
   generatedQuestions: [],
   tutorReviews: {},
   banditLogs: [],
+  experimentLogs: [],
 };
 export function latestMockEntry(mocks: Entry[]): Entry | undefined {
   if (mocks.length === 0) return undefined;

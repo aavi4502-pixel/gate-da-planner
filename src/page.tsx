@@ -275,7 +275,8 @@ export default function Desk() {
             </button>
           </div>
         )}
-        <section className="intro">
+        <div key={page} className="viewStage">
+          <section className="intro">
           <div>
             <h1>
               {page === 0 ? (
@@ -570,6 +571,7 @@ export default function Desk() {
           </>
         )}
         {page > 2 && <Scores {...props} mock={page === 4} />}
+        </div>
         <footer>
           <span aria-live="polite">
             <HardDrive size={16} />

@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { topics, groups, findTopic, pdf, official, schedule } from "./syllabus";
 import { Backups } from "./Backups";
+import { CloudSyncDialog } from "./CloudSyncDialog";
+import { type CloudUser } from "./cloudSync";
 import {
   areas,
   budget,
@@ -35,7 +37,7 @@ import {
 } from "./planner";
 
 export type Modal =
-  | { kind: "exam" | "settings" | "backup" }
+  | { kind: "exam" | "settings" | "backup" | "cloud" }
   | { kind: "log"; mock: boolean; entry?: Entry }
   | { kind: "remove"; mock: boolean; entry: Entry }
   | { kind: "schedule"; date: string; slots: Slot[] }
@@ -54,6 +56,11 @@ type Props = {
     sourceQuestionId?: string;
     interventionId?: string;
   }) => void;
+  cloudUser?: CloudUser | null;
+  cloudStatus?: string;
+  cloudUpdatedAt?: string | null;
+  onSyncNow?: () => Promise<void>;
+  onRestoreFromCloud?: () => Promise<void>;
 };
 const uid = () => crypto.randomUUID();
 export function StudyDialog(p: Props) {
@@ -72,7 +79,9 @@ export function StudyDialog(p: Props) {
   const title =
     m.kind === "backup"
       ? "Backup & restore"
-      : m.kind === "log"
+      : m.kind === "cloud"
+        ? "Cloud sync & account"
+        : m.kind === "log"
         ? m.entry
           ? "Edit score"
           : "Log score"
@@ -106,6 +115,15 @@ export function StudyDialog(p: Props) {
           </button>
         </div>
         {m.kind === "backup" && <Backups {...p} />}
+        {m.kind === "cloud" && (
+          <CloudSyncDialog
+            cloudUser={p.cloudUser ?? null}
+            cloudStatus={p.cloudStatus ?? "Signed out"}
+            cloudUpdatedAt={p.cloudUpdatedAt ?? null}
+            onSyncNow={p.onSyncNow ?? (async () => {})}
+            onRestoreFromCloud={p.onRestoreFromCloud ?? (async () => {})}
+          />
+        )}
         {m.kind === "settings" && <SettingsForm {...p} />}
         {m.kind === "log" && <LogForm {...p} log={m} />}
         {m.kind === "schedule" && <ScheduleForm {...p} data={m} />}

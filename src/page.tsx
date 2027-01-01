@@ -33,6 +33,7 @@ import {
   Sigma,
   CodeXml,
   NotebookPen,
+  Cloud,
   Lightbulb,
   RotateCcw,
   Timer,
@@ -137,7 +138,19 @@ function LinkOut({
 }
 
 export default function Desk() {
-  const { plan, status, ready, save, retry, reload } = useProgress();
+  const {
+    plan,
+    status,
+    ready,
+    save,
+    retry,
+    reload,
+    cloudUser,
+    cloudStatus,
+    cloudUpdatedAt,
+    syncNow,
+    restoreFromCloud,
+  } = useProgress();
   const [page, go] = useState(0);
   const [now, time] = useState(0);
   const [chosen, pick] = useState("");
@@ -569,6 +582,10 @@ export default function Desk() {
           <button className="textlink" onClick={() => open({ kind: "backup" })}>
             Backup & restore
           </button>
+          <button className="textlink" onClick={() => open({ kind: "cloud" })}>
+            <Cloud size={15} />
+            {cloudUser ? `Cloud (${cloudStatus})` : "Cloud sync"}
+          </button>
           <button className="textlink" onClick={() => open({ kind: "exam" })}>
             Exam details & official links
             <Info size={15} />
@@ -580,6 +597,11 @@ export default function Desk() {
           {...props}
           modal={modal}
           close={() => open(null)}
+          cloudUser={cloudUser}
+          cloudStatus={cloudStatus}
+          cloudUpdatedAt={cloudUpdatedAt}
+          onSyncNow={syncNow}
+          onRestoreFromCloud={restoreFromCloud}
           onStartDelayedRetry={(retry) => {
             setRevisionReq({ ...retry, nonce: Date.now() });
             location.hash = "#mocks";
